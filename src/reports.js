@@ -396,11 +396,13 @@
     "mechanical_drop_set": "Change position before you are unsteady, not after. Set the easier variation up before the set starts so you are not improvising past failure.",
     "rest_pause":          "Keep the band under control during the pause — a loaded band that slips at rest snaps toward you.",
     "drop_set":            "Have the lighter band already laid out. Do not unhook a loaded band with one hand mid-set.",
+    "run_the_rack":        "Lay out every weight or band before the set starts, heaviest to lightest. Set each one down under control; do not drop it or unhook a loaded band with one hand because you are rushing to the next.",
+    "lengthened_partials": "These reps load the joint at its full stretch. Keep the band under control there, and stop the set if you feel it in the joint and not in the muscle.",
     "30_10_30":            "Two 30-second eccentrics under band tension is a long time to hold position. Have a way to bail out that does not involve letting the band go.",
     "negative_accentuated":"Only useful if you can control the whole lowering phase. If the last third gets away from you, the band is too heavy.",
   };
 
-  /* The canonical technique keys. TECH_CAUTION above covers only the SIX
+  /* The canonical technique keys. TECH_CAUTION above covers only the EIGHT
      techniques that are dangerous, so it cannot answer "is this a real
      technique" -- which is what progProtocol needs. Carried here as data
      because this is the one file whose contents reach the PWA automatically;
@@ -408,7 +410,8 @@
      exactly, so the two cannot drift in silence. */
   var TECH_KEYS = ["1_quarter_reps", "super_slow", "negative_accentuated",
     "forced_reps", "drop_set", "rest_pause", "partials", "isometric_hold",
-    "pre_exhaustion", "mechanical_drop_set", "m_set", "30_10_30"];
+    "pre_exhaustion", "mechanical_drop_set", "m_set", "30_10_30",
+    "run_the_rack", "superset", "triset", "lengthened_partials"];
 
   /* The technique a program applies to EVERY exercise, or null.
      A PROTOCOL is not an intensifier scattered through a block -- it is how
@@ -4402,7 +4405,12 @@
       /* PHASE 0 IS THE WORKING STACK on a segmented set -- the later phases
          are the drop-downs. The iron is read from the SAME phase as the
          bands, because a drop set changes both together. */
-      var p0 = Array.isArray(s.segments) ? (s.segments[0] || {}) : s;
+      /* ... AND SINCE 2026-11-29 THE WORKING PHASE IS THE FIRST ONE WITH A
+         FULL REP (workPhaseIndex). Greg tried four bands that would not
+         move, removed two, and did six full reps on one: the record is the
+         one band. A set with partials and NO full rep records no load. */
+      if (partialsOnly(s)) return;
+      var p0 = Array.isArray(s.segments) ? workPhase(s) : s;
       var bands = p0.bands || [];
       var dbLb = p0.dbLb, dbCount = p0.dbCount;
       /* THE GUARD USED TO BE `if (!bands.length) return;`, which skipped
@@ -5051,6 +5059,7 @@
       if ((s.bands || []).length) return false;
       if (Array.isArray(s.segments)) return false;
       if (s.partials) return false;
+      if (Array.isArray(s.also) && s.also.length) return false;
     }
     return true;
   }
@@ -5093,6 +5102,7 @@
       if (s.drop === true) return null;
       if (s.doubled) return null;
       if (s.intensifier && s.intensifier !== "straight") return null;
+      if (Array.isArray(s.also) && s.also.length) return null;
     }
     if (arr.length === count) {
       for (i = 0; i < arr.length; i++) if (arr[i] && arr[i].side) return null;
@@ -5664,21 +5674,34 @@
       if (finitePosNum(g && g.tulSec)) { timed++; sum += g.tulSec; }
     });
     var all = segs.length > 0 && timed === segs.length;
+    /* The working phase, which IS phase 0 on an ordinary drop set. */
+    var p0 = segs.length ? workPhase(set) : {};
+    /* PARTIALS SUM, like the reps: the set-level count plus every phase's.
+       The ROM is kept only when every count that exists names the same one. */
+    var pt = setPartials(set), roms = {}, nRom = 0, oneRom = null;
+    [set || {}].concat(segs).forEach(function (g) {
+      if (!(g && g.partials > 0)) return;
+      var r = partialRomOf(g) || "-";
+      if (!roms[r]) { roms[r] = true; nRom++; oneRom = r; }
+    });
     return {
-      bands: (((segs[0] || {}).bands) || []).slice(),
+      /* null means DELETE, the same contract tulSec has below. */
+      partials: pt > 0 ? pt : null,
+      partialRom: (nRom === 1 && oneRom !== "-") ? oneRom : null,
+      bands: ((p0.bands) || []).slice(),
       /* THE IRON FOLLOWS THE BANDS: phase 0, the working stack. null means
          "the collapsed set carries no dumbbell", which the caller applies
          by DELETING any dbLb already on the set -- the same contract
          tulSec's null has. Returning 0 would make a band-only set claim a
          zero-pound dumbbell. */
-      dbLb: finitePosNum((segs[0] || {}).dbLb) ? segs[0].dbLb : null,
-      dbCount: (finitePosNum((segs[0] || {}).dbLb) &&
-                finitePosNum(segs[0].dbCount)) ? segs[0].dbCount : null,
+      dbLb: finitePosNum(p0.dbLb) ? p0.dbLb : null,
+      dbCount: (finitePosNum(p0.dbLb) &&
+                finitePosNum(p0.dbCount)) ? p0.dbCount : null,
       reps: segs.reduce(function (a, g) { return a + ((g && g.reps) || 0); }, 0),
       /* null means "the collapsed set carries no measured time", which the
          caller must apply by DELETING any tulSec already on the set. */
       tulSec: all ? sum : null,
-      cadenceSec: (segs[0] && segs[0].cadenceSec) || null,
+      cadenceSec: p0.cadenceSec || null,
       phases: segs.length,
       timedPhases: timed,
       /* A MEASUREMENT IS ABOUT TO BE LOST. True only for a PARTIAL
@@ -5687,15 +5710,48 @@
       droppedSec: (timed > 0 && !all) ? sum : null
     };
   }
-  /* Display band stack = the FIRST segment's bands (the working stack you set
-     up with); later segments are the drop-downs. */
-  function setBands(s) { return setSegments(s)[0].bands || []; }
-  /* Display dumbbell = PHASE 0's iron, exactly as setBands takes the
+  /* ---- THE WORKING PHASE ------------------------------------------------
+     The first phase with at least one FULL rep (Greg, 2026-11-29). On an
+     ordinary drop set that is phase 1, so nothing logged before this moved.
+     -1 when the set has none, AND when a phase BEFORE it was logged as pure
+     seconds: that is 30-10-30's eccentric bookend, and the set stays out of
+     the judgment exactly as it always has. */
+  function workPhaseIndex(s) {
+    var segs = setSegments(s), i, g;
+    for (i = 0; i < segs.length; i++) {
+      g = segs[i] || {};
+      if (isFinite(g.reps) && g.reps > 0) return i;
+      if (typeof g.secs === "number") return -1;
+    }
+    return -1;
+  }
+  /* The phase every display and every price reads: the working phase, or
+     phase 1 while there is none yet (a set still being typed in). */
+  function workPhase(s) {
+    var i = workPhaseIndex(s);
+    return setSegments(s)[i > 0 ? i : 0] || {};
+  }
+  /* Partial reps and NO full rep anywhere: no load record, no judgment. */
+  function partialsOnly(s) {
+    return setPartials(s) > 0 && !(setReps(s) > 0);
+  }
+  /* The phases a TOP LOAD may come from: the working phase and everything
+     after it, never a heavier phase that moved no full rep. */
+  function loadPhases(s) {
+    if (partialsOnly(s)) return [];
+    var i = workPhaseIndex(s), segs = setSegments(s);
+    return i > 0 ? segs.slice(i) : segs;
+  }
+
+  /* Display band stack = the WORKING PHASE's bands (the first segment's on
+     an ordinary drop set); later segments are the drop-downs. */
+  function setBands(s) { return workPhase(s).bands || []; }
+  /* Display dumbbell = the WORKING PHASE's iron, exactly as setBands takes the
      working band stack from phase 0. Later phases are the drop-downs.
      Returns null rather than a zeroed object, so a caller cannot print
      "0 lb" for a set that had no dumbbell at all. */
   function setDumbbell(s) {
-    var p0 = setSegments(s)[0] || {};
+    var p0 = workPhase(s);
     if (!finitePosNum(p0.dbLb)) return null;
     return {
       each: p0.dbLb,
@@ -5719,6 +5775,174 @@
   }
   function isPlainSet(s) { return setIntens(s) === "straight"; }
 
+  /* ---- MORE THAN ONE INTENSIFIER ON A SET (2026-11-29) ------------------
+     `intensifier` stays the FIRST choice, a string, so every reader written
+     before this still works. `also` holds the rest, in the order chosen: at
+     most three, absent when empty, and meaningless without a first choice. */
+  var ALSO_MAX = 3;
+  function intensAll(s) {
+    var first = setIntens(s);
+    if (first === "straight") return [];
+    var out = [first];
+    ((s && Array.isArray(s.also)) ? s.also : []).forEach(function (k) {
+      if (typeof k === "string" && k && k !== "straight" &&
+          out.indexOf(k) < 0 && out.length <= ALSO_MAX) out.push(k);
+    });
+    return out;
+  }
+  function hasIntens(s, k) { return intensAll(s).indexOf(k) >= 0; }
+  /* The list after one dropdown changes. Slot 0 is the first dropdown;
+     "straight" (or nothing) removes that choice and the rest close up, so
+     clearing the first one PROMOTES the second and loses nothing. */
+  function intensAfter(s, slot, k) {
+    var list = intensAll(s);
+    if (!k || k === "straight") list.splice(slot, 1);
+    else list[Math.min(slot, list.length)] = k;
+    return list.filter(function (x, i) { return list.indexOf(x) === i; })
+               .slice(0, ALSO_MAX + 1);
+  }
+  /* MUTATES the editors' fresh copy. Never leaves an empty array or an
+     undefined behind -- Firestore refuses undefined. */
+  function applyIntens(n, list) {
+    delete n.drop;
+    if (list.length) n.intensifier = list[0]; else delete n.intensifier;
+    if (list.length > 1) n.also = list.slice(1); else delete n.also;
+    return n;
+  }
+  /* Which set fields a save may keep. */
+  function alsoOf(s) { return intensAll(s).slice(1); }
+
+  /* ---- partial reps -----------------------------------------------------
+     `partials` is a count and `partialRom` says how far each one went. Both
+     live on EACH PHASE, and on the set when it is a simple one. A segmented
+     set logged before 2026-11-29 carries one count for the whole set. */
+  var PARTIAL_ROMS = ["3/4", "1/2", "1/4"];
+  function partialRomOf(g) {
+    return (g && PARTIAL_ROMS.indexOf(g.partialRom) >= 0) ? g.partialRom : null;
+  }
+  /* "+3p" or "+3p@3/4"; "" for none. On a SEGMENTED set this is the total
+     and names no ROM, because the phases may differ. */
+  function partialsPhrase(s) {
+    var p = setPartials(s);
+    if (!p) return "";
+    var rom = (s && Array.isArray(s.segments)) ? null : partialRomOf(s);
+    return "+" + p + "p" + (rom ? "@" + rom : "");
+  }
+
+  /* ---- superset / triset partners ---------------------------------------
+     `partners` is a SET field: the ids of the PERFORMED exercises this set
+     was done back to back with. Optional -- the label alone is a valid log.
+     IT IS AN EXERCISE-ID REFERENCE SITE: a renumbering must rewrite it. */
+  var PARTNER_MAX = { superset: 1, triset: 2 };
+  function partnerMax(kind) {
+    return Object.prototype.hasOwnProperty.call(PARTNER_MAX, kind) ? PARTNER_MAX[kind] : 0;
+  }
+  function setPartnerMax(s) {
+    return intensAll(s).reduce(function (m, k) { return Math.max(m, partnerMax(k)); }, 0);
+  }
+  function setPartners(s) {
+    var max = setPartnerMax(s), out = [];
+    if (!max || !Array.isArray(s.partners)) return out;
+    s.partners.forEach(function (id) {
+      if (finitePosNum(id) && out.indexOf(id) < 0 && out.length < max) out.push(id);
+    });
+    return out;
+  }
+  /* Leaving the superset family drops the partners; triset -> superset keeps
+     the first. MUTATES, for the editors' fresh copy, and never leaves an
+     empty array or an undefined behind -- Firestore refuses undefined. */
+  function prunePartners(n) {
+    var p = setPartners(n);
+    if (p.length) n.partners = p; else delete n.partners;
+    return n;
+  }
+  /* The new partner list after one WITH box changes. Null clears that box.
+     The boxes close up, so clearing the first of two leaves one partner and
+     not a hole. Returns undefined when none is left, which is what the
+     editors' updateSet takes to mean "remove the field". */
+  function partnersAfter(s, slot, id) {
+    var p = setPartners(s).slice();
+    if (finitePosNum(id)) p[slot < p.length ? slot : p.length] = id;
+    else p.splice(slot, 1);
+    p = p.filter(function (x, i) { return p.indexOf(x) === i; });
+    return p.length ? p : undefined;
+  }
+  /* Greg's general rule, 2026-11-29: a superset pairs OPPOSING muscles --
+     chest press with a row, curls with kickbacks, leg extensions with leg
+     curls. It ORDERS the list and forbids nothing. */
+  var OPPOSING = { CHEST: "BACK", BACK: "CHEST", BICEPS: "TRICEPS", TRICEPS: "BICEPS",
+                   QUADS: "HAMSTRINGS", HAMSTRINGS: "QUADS" };
+  function partnerOptions(exId, ids, set, groupOf) {
+    function lab(id) { var g = groupOf && groupOf(id); return g && g.label; }
+    var want = OPPOSING[lab(Number(exId))], first = [], rest = [], seen = {};
+    /* A stored partner no longer in the session is still offered, or the box
+       would show blank over a real value. */
+    (ids || []).concat(setPartners(set)).forEach(function (raw) {
+      var id = Number(raw);
+      if (!finitePosNum(id) || id === Number(exId) || seen[id]) return;
+      seen[id] = true;
+      if (want && lab(id) === want) first.push(id); else rest.push(id);
+    });
+    return { opposing: first, other: rest };
+  }
+  function partnerPhrase(s, nameOf) {
+    var p = setPartners(s);
+    if (!p.length) return null;
+    return "with " + p.map(function (id) {
+      return (nameOf && nameOf(id)) || ("#" + id);
+    }).join(" + ");
+  }
+
+  /* ---- the next phase of a segmented set --------------------------------
+     + PHASE / DROP copies the load in hand, EXCEPT on Run the Rack, where it
+     fills in the next LIGHTER one: a lighter dumbbell you own enough of, or
+     the next lighter band of the same brand and length. A STACK of two or
+     more bands loses its lightest (Greg, 2026-11-29). Nothing lighter, or a
+     band the catalog does not know, copies the load as before. Reps start at 0
+     and no time, gap or cadence is carried: a seed site carries nothing.
+     An EMPTY owned list means MY BANDS was never filled in, so the whole
+     catalog is offered. */
+  function nextPhase(set, opts) {
+    var o = opts || {}, segs = setSegments(set);
+    var last = segs[segs.length - 1] || {};
+    var ns = { bands: (last.bands || []).slice(), reps: 0 };
+    var iron = finitePosNum(last.dbLb);
+    if (iron) {
+      ns.dbLb = last.dbLb;
+      if (finitePosNum(last.dbCount)) ns.dbCount = last.dbCount;
+    }
+    if (!hasIntens(set, "run_the_rack")) return ns;
+    if (iron) {
+      var need = finitePosNum(last.dbCount) ? Math.round(last.dbCount) : 1, lb = null;
+      (o.dumbbells || []).forEach(function (e) {
+        if (e && finitePosNum(e.lb) && finitePosNum(e.qty) && e.qty >= need &&
+            e.lb < last.dbLb && (lb === null || e.lb > lb)) lb = e.lb;
+      });
+      if (lb !== null) ns.dbLb = lb;
+    } else if (ns.bands.length === 1) {
+      var all = o.bands || [], cur = null, best = null;
+      var owned = (o.owned && o.owned.length) ? o.owned : null;
+      all.forEach(function (b) { if (b && b.id === ns.bands[0]) cur = b; });
+      if (cur) all.forEach(function (b) {
+        if (!b || b.brand !== cur.brand || b.lengthIn !== cur.lengthIn) return;
+        if (owned && owned.indexOf(b.id) < 0) return;
+        if (!(bandMid(b) < bandMid(cur))) return;
+        if (!best || bandMid(b) > bandMid(best)) best = b;
+      });
+      if (best) ns.bands = [best.id];
+    } else if (ns.bands.length > 1) {
+      var low = -1, lowMid = null, known = true;
+      ns.bands.forEach(function (id, i) {
+        var b = null;
+        (o.bands || []).forEach(function (x) { if (x && x.id === id) b = x; });
+        if (!b) { known = false; return; }
+        if (lowMid === null || bandMid(b) < lowMid) { lowMid = bandMid(b); low = i; }
+      });
+      if (known) ns.bands.splice(low, 1);
+    }
+    return ns;
+  }
+
   /* THE rom_tempo FAMILY THE PROGRESSION JUDGMENT MAY SEE, with the
      straight-set-equivalent multiplier the STALL comparison credits each
      one at (Option AB, SPEC_rom_tempo_progression.md, Greg's ruling
@@ -5739,20 +5963,43 @@
   var ROM_TEMPO_SSE = {
     one_and_quarter: 1.25,
     tempo: 1.15,
+    super_slow: 1.15,
     super_slow_ecc: 1.35,
     neg_accentuated: 1.30,
     pause: 1.10
   };
+  /* PLAIN-SHAPED TAGS WHOSE REPS ARE ORDINARY FULL REPS (2026-11-29).
+     `partials` keeps its full reps in `reps` and the partials in the
+     existing `partials` field, which no judgment reads; superset and triset
+     say what was done NEXT and change nothing about this set. So all three
+     count at face value for READY and for STALLED. Without this entry a
+     tagged session would be invisible to both -- the 2026-11-04 defect.
+     NOT here, deliberately: pre_exhaustion and iso_hold, whose treatment is
+     unchanged. */
+  var FACE_VALUE_INTENS = { partials: true, lengthened_partials: true,
+                            superset: true, triset: true };
+  /* THESE KEEP A SET OUT OF THE JUDGMENT WHATEVER THEY ARE COMBINED WITH
+     (Greg, 2026-11-29). A plain set with one of them was already out by
+     being in neither table above; this is what keeps it out when a second
+     choice makes the set segmented. */
+  var EXCLUDED_INTENS = { m_set: true, pre_exhaustion: true, iso_hold: true };
+  /* The LARGEST slow-rep credit among the choices. Never a product. */
+  function sseMultOf(s) {
+    return intensAll(s).reduce(function (m, k) {
+      return Math.max(m, ROM_TEMPO_SSE[k] || 1);
+    }, 1);
+  }
   /* The STALL comparison's credit for one working set: face-value reps
-     times the technique's multiplier, x1 for a straight set or a
-     synthesized first phase (which carries no `intensifier` by
-     construction). Rounded to 0.1 the way the apps' sseReps rounds.
+     times the technique's multiplier, x1 for a straight set or an ordinary
+     synthesized phase. A synthesized phase carries no `intensifier` by
+     construction; `sse` is there only when the set ALSO used a slow-rep
+     technique. Rounded to 0.1 the way the apps' sseReps rounds.
      NEVER CONSULTED BY READY OR THE REP BAR -- sideReady reads setReps
      directly, and that asymmetry is the whole design: a multiplied figure
      may excuse a would-be stall, it must never manufacture an instruction
      to add load. */
   function sseStallReps(w) {
-    var m = (w && w.intensifier && ROM_TEMPO_SSE[w.intensifier]) || 1;
+    var m = Math.max(sseMultOf(w), (w && finitePosNum(w.sse)) ? w.sse : 1);
     return Math.round(setReps(w) * m * 10) / 10;
   }
 
@@ -5789,8 +6036,13 @@
          carrying both seconds and a real rep count is NOT excluded by this
          rule (tightened 2026-11-07) -- it is a working set, judged on its
          reps like any other.
-       - a first phase with no positive rep count. A seeded blank phase is
-         not a working set.
+       - no phase with a positive rep count (2026-11-29; until then, no
+         positive count on the FIRST phase). Greg tried four bands that would
+         not move, then did partials, then six full reps on one band: those
+         six are the working set. A heavier phase that moved no full rep is
+         passed over. A seeded blank set is not a working set.
+       - a set with partials and no full rep at all, in either shape.
+       - any EXCLUDED_INTENS among the choices.
        - a PLAIN-SHAPED intensifier, i.e. one carrying `reps`/`bands` and no
          `segments`. Two unrelated shapes land here and BOTH STAY EXCLUDED:
          the LEGACY `drop: true` encoding recorded each phase as its own SET
@@ -5829,19 +6081,24 @@
        and m_set (absent from ROM_TEMPO_SSE on purpose -- its logged reps
        count partial returns; see the map's comment). */
     if (!segs) {
+      if (partialsOnly(s)) return null;
       if (isPlainSet(s)) return s;
-      return ROM_TEMPO_SSE[setIntens(s)] ? s : null;
+      return intensAll(s).every(function (k) {
+        return ROM_TEMPO_SSE[k] || FACE_VALUE_INTENS[k];
+      }) ? s : null;
     }
-    var g = segs[0] || {};
+    if (intensAll(s).some(function (k) { return EXCLUDED_INTENS[k]; })) return null;
+    /* WHICH PHASE: workPhaseIndex, the first with a full rep. */
+    var wi = workPhaseIndex(s);
+    if (wi < 0) return null;
+    var g = segs[wi] || {};
     /* THE secs GUARD IS "SECONDS WITH NO REP COUNT", not "seconds at all"
        (tightened 2026-11-07). The original refusal was right about the
        thing it named: a phase logged purely as a hold has no rep count,
        and scoring it 0 reps is the 2026-11-04 defect in a new coat. But a
        phase carrying BOTH a duration and a real rep count IS a working set
        and always was -- the rep-count guard on the next line is what
-       actually protects the judgment. */
-    if (typeof g.secs === "number" && !(isFinite(g.reps) && g.reps > 0)) return null;
-    if (!(isFinite(g.reps) && g.reps > 0)) return null;
+       actually protects the judgment. Both halves live in workPhaseIndex. */
     var out = { reps: g.reps, bands: (g.bands || []).slice() };
     if (s.rir != null) out.rir = s.rir;
     if (s.side === "L" || s.side === "R") out.side = s.side;
@@ -5869,6 +6126,9 @@
        must stay that same object, and one phase is what an absent count
        means. Readers default it to 1. */
     out.ofPhases = segs.length;
+    /* WHICH ONE, only when it is not the first, so a sentence can name it. */
+    if (wi > 0) out.phaseNo = wi + 1;
+    if (sseMultOf(s) > 1) out.sse = sseMultOf(s);
     return out;
   }
   function workingSets(sets) {
@@ -6320,7 +6580,8 @@
         reps: finitePosNum(wSet && wSet.reps) ? wSet.reps : null,
         secPerRep: actualCadence(wSet, wSet, ctx, exId),
         stdSecPerRep: wCad ? wCad.secPerRep : null,
-        ofPhases: finitePosNum(wSet && wSet.ofPhases) ? wSet.ofPhases : 1
+        ofPhases: finitePosNum(wSet && wSet.ofPhases) ? wSet.ofPhases : 1,
+        phaseNo: finitePosNum(wSet && wSet.phaseNo) ? wSet.phaseNo : 1
       }
     };
   }
@@ -6609,7 +6870,15 @@
     return (s && typeof s.rir === "number" && isFinite(s.rir) && s.rir >= 0)
            ? s.rir : 0;
   }
-  function setPartials(s) { return (s && s.partials > 0) ? s.partials : 0; }
+  /* The set's own count plus every phase's. A synthesized phase carries
+     none, so a simple set is never counted twice. */
+  function setPartials(s) {
+    var n = (s && s.partials > 0) ? s.partials : 0;
+    ((s && Array.isArray(s.segments)) ? s.segments : []).forEach(function (g) {
+      if (g && g.partials > 0) n += g.partials;
+    });
+    return n;
+  }
   /* SINGLED or DOUBLED, for display only. `doubled` is a PER-SET flag meaning
      the WHOLE STACK was folded over on itself; it is an axis independent of
      how many bands are in the stack (see CLAUDE.md, "Doubled: two axes").
@@ -6640,7 +6909,7 @@
      migration, where it already is.
 
      The band test walks EVERY segment rather than calling setBands, which
-     returns only the first segment's list -- a drop set whose first phase was
+     returns only the working phase's list -- a drop set whose first phase was
      logged empty would otherwise report no fold while carrying a real stack. */
   function foldLabel(s) {
     var segs = setSegments(s), any = false, i;
@@ -6722,7 +6991,7 @@
      all the way down. */
   function setTopLoad(s, bandOf) {
     var d = (s && s.doubled) ? 2 : 1;
-    return setSegments(s).reduce(function (m, g) {
+    return loadPhases(s).reduce(function (m, g) {
       var sr = d * (g.bands || []).reduce(function (a, id) { return a + bandMid(bandOf(id)); }, 0);
       return sr > m ? sr : m;
     }, 0);
@@ -6886,7 +7155,7 @@
            estimates a max from a combination that never happened. The first
            segment IS the working set at the top load, which is the same
            convention setBands already uses for the working stack. */
-        var seg = setSegments(s)[0] || {};
+        var seg = workPhase(s);
         var est = oneRepMax(ld.lb, seg.reps || 0, s ? s.rir : null, methodK);
         if (est.refused) {
           /* The FIRST refusal on the session is the one reported. They are
@@ -7109,8 +7378,8 @@
   }
 
   /* Stalled = STALL_N straight working sessions with no improvement in the
-     best working-set credit. A segmented set is judged on its FIRST PHASE
-     (2026-11-04); a rom_tempo set is judged at straight-set-equivalent
+     best working-set credit. A segmented set is judged on its WORKING PHASE,
+     the first with a full rep (2026-11-04, 2026-11-29); a rom_tempo set is judged at straight-set-equivalent
      reps (Option AB, 2026-11-10); a drop set's drop-downs stay excluded --
      a correct drop set ends low by design and would fake a stall. */
   /* THE STALL JUDGMENT AND THE SESSIONS IT WAS MADE ON, from ONE exHistory
@@ -7142,7 +7411,14 @@
      h[h.length - 1] the earliest -- which is also why the loop below tests
      best[0] against every older reading. */
   function stallState(log, exId, beforeDate, deloadOf) {
-    var h = exHistory(log, exId, beforeDate, CONST.STALL_N, deloadOf);
+    /* A SESSION OF PARTIALS ALONE HAS NO REP COUNT TO COMPARE (2026-11-29).
+       Counted, it would score zero best reps and read STALLED for a day the
+       lift was too heavy -- the 2026-11-04 defect by another door. It is
+       left out and the span reaches one session further back. */
+    var h = exHistory(log, exId, beforeDate, null, deloadOf).filter(function (e) {
+      return !((e.sets || []).some(partialsOnly) &&
+               !workingSets(e.sets).some(function (w) { return setReps(w) > 0; }));
+    }).slice(0, CONST.STALL_N);
     /* NULL SPAN WHEN NOT STALLED, never a span with `stalled: false` beside
        it. A span is a citation, and a citation for a judgment that was not
        made is an invitation to quote it anyway. */
@@ -7164,10 +7440,10 @@
     var sseCredited = 0, mSetSkipped = 0;
     var best = h.map(function (e) {
       (e.sets || []).forEach(function (s) {
-        if (!s || Array.isArray(s.segments) && s.segments.length) return;
-        var k = setIntens(s);
-        if (ROM_TEMPO_SSE[k]) sseCredited++;
-        else if (k === "m_set") mSetSkipped++;
+        if (!s) return;
+        var ks = intensAll(s);
+        if (ks.indexOf("m_set") >= 0) mSetSkipped++;
+        else if (sseMultOf(s) > 1 && workingSetOf(s)) sseCredited++;
       });
       return workingSets(e.sets).reduce(function (m, s) {
         var r = sseStallReps(s); return r > m ? r : m;
@@ -7756,8 +8032,8 @@
   function repsLabel(sets, exId) {
     var u = repUnit(exId);
     return (sets || []).map(function (s) {
-      var side = setSide(s), p = setPartials(s);
-      return setReps(s) + u + (p ? "+" + p + "p" : "") + (side ? " " + side : "");
+      var side = setSide(s);
+      return setReps(s) + u + partialsPhrase(s) + (side ? " " + side : "");
     }).join(" / ");
   }
 
@@ -8198,12 +8474,16 @@
      formatter now because there is one reader, minutes apart. */
   function setLines(s, i, exId, ctx) {
     var out = [], u = repUnit(exId);
-    var kind = setIntens(s);
     var tags = [];
-    if (kind === "drop_set") tags.push("DROP");
-    else if (kind !== "straight") tags.push(ctx.intensLabelOf ? ctx.intensLabelOf(kind) : kind);
+    var kinds = intensAll(s).map(function (kind) {
+      if (kind === "drop_set") return "DROP";
+      return ctx.intensLabelOf ? ctx.intensLabelOf(kind) : kind;
+    });
+    if (kinds.length) tags.push(kinds.join(" + "));
+    var pp = partnerPhrase(s, ctx.nameOf);
+    if (pp) tags.push(pp);
     if (s.rir != null) tags.push("RIR" + s.rir);
-    var side = setSide(s), p = setPartials(s);
+    var side = setSide(s), p = partialsPhrase(s);
     var segs = setSegments(s);
     var isSeg = Array.isArray(s.segments) && s.segments.length > 0;
     /* The fold is WHOLE-SET, so a drop set carries it once on the head line
@@ -8212,7 +8492,7 @@
        stored data cannot hold. */
     var fold = foldLabel(s);
     var head = "S" + (i + 1) + "  " + setReps(s) + u +
-      (p ? " +" + p + "p" : "") + (side ? " " + side : "") + (isSeg ? " total" : "");
+      (p ? " " + p : "") + (side ? " " + side : "") + (isSeg ? " total" : "");
     if (!isSeg) {
       var bl = bandStackLabel(setBands(s), ctx.bandOf);
       var rs = sumRes(setBands(s), ctx.bandOf);
@@ -8238,7 +8518,8 @@
            prints its own -- two 40s then two 30s. Without this the drop
            reads as two identical phases. */
         var gdb = dumbbellSetPhrase(g);
-        out.push("    phase " + (gi + 1) + ": " + (g.reps || 0) + u +
+        var gp = partialsPhrase(g);
+        out.push("    phase " + (gi + 1) + ": " + (g.reps || 0) + u + (gp ? " " + gp : "") +
           (gdb ? "   " + gdb : "") +
           (gb ? "   " + gb : "") + (gr ? "   (" + gr + ")" : ""));
       });
@@ -8901,15 +9182,17 @@
       var ofP = (w && finitePosNum(w.ofPhases)) ? w.ofPhases : 1;
       /* THE FIGURE IS ONE PHASE'S WHENEVER THE SET HAD MORE THAN ONE, and
          the sentence must say so. workingSetOf hands the time bar each set's
-         FIRST PHASE, which is correct and is the same set of sets the rep
-         bar judged -- an intensifier set gates on its first phase and that
+         WORKING PHASE, which is correct and is the same set of sets the rep
+         bar judged -- an intensifier set gates on its working phase and that
          invariant stays. Only the WORDING was wrong: a drop set measured at
          42s and 26s ran 68s, and the verdict said "the set ran 42s".
          "your slowest set" when several were judged, because `sec` is the
          minimum of them and "the set" does not say which. */
+      /* "first phase", or "phase 4" when the first full rep came later. */
+      var phTxt = (w && w.phaseNo > 1) ? "working phase (phase " + w.phaseNo + ")" : "first phase";
       var subjNoun = (nJ > 1 ? "your slowest set" : "the set") +
-                     (ofP > 1 ? "'s first phase" : "");
-      var repsPfx = (ofP > 1) ? "the first phase's " : "";
+                     (ofP > 1 ? "'s " + phTxt : "");
+      var repsPfx = (ofP > 1) ? "the " + phTxt + "'s " : "";
       var sprFrag = (spr != null) ? (" -- " + spr + "s per rep") : "";
       var holdTail = noLoadSuggest(row.id)
         ? "Hold the cadence -- " + NO_LOAD_TAIL + "."
@@ -12427,6 +12710,29 @@
     setSegments: setSegments,
     setDumbbell: setDumbbell,
     dumbbellSetPhrase: dumbbellSetPhrase,
+    FACE_VALUE_INTENS: FACE_VALUE_INTENS,
+    partnerMax: partnerMax,
+    setPartnerMax: setPartnerMax,
+    intensAll: intensAll,
+    hasIntens: hasIntens,
+    intensAfter: intensAfter,
+    applyIntens: applyIntens,
+    alsoOf: alsoOf,
+    ALSO_MAX: ALSO_MAX,
+    EXCLUDED_INTENS: EXCLUDED_INTENS,
+    PARTIAL_ROMS: PARTIAL_ROMS,
+    partialRomOf: partialRomOf,
+    partialsPhrase: partialsPhrase,
+    partialsOnly: partialsOnly,
+    workPhaseIndex: workPhaseIndex,
+    workPhase: workPhase,
+    loadPhases: loadPhases,
+    setPartners: setPartners,
+    prunePartners: prunePartners,
+    partnersAfter: partnersAfter,
+    partnerOptions: partnerOptions,
+    partnerPhrase: partnerPhrase,
+    nextPhase: nextPhase,
     EX_DUMBBELL: EX_DUMBBELL,
     isDumbbellLift: isDumbbellLift,
     dumbbellNextStep: dumbbellNextStep,

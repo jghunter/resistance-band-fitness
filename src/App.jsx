@@ -451,6 +451,9 @@ const INTENS_OPTS = Object.keys(INTENS).sort((a,b) => (INTENS[a].order||99)-(INT
 const intensLabel = (k) => (INTENS[k] && INTENS[k].label) || k
 const setIntensifier = (s) => (s && s.intensifier) ? s.intensifier : ((s && s.drop) ? 'drop_set' : 'straight')
 const isPlainSet = (s) => setIntensifier(s) === 'straight'
+// Does ANY of these choices log phases? A set may carry more than one
+// intensifier (`also`, 2026-11-29); one phased choice makes the row phases.
+const listUsesSeg = (list) => list.some(k => !!(INTENS[k] && INTENS[k].usesSegments))
 const DEFAULT_RIR = (() => { try {
   const ps = JSON.parse(localStorage.getItem('rbts_profiles') || '[]')
   const ap = localStorage.getItem('rbts_activeProfile') || 'greg'
@@ -707,8 +710,8 @@ function reachCtx() {
 }
 const REP_RANGE = (_ACTIVE_PROFILE && Array.isArray(_ACTIVE_PROFILE.repTarget) && _ACTIVE_PROFILE.repTarget.length === 2) ? _ACTIVE_PROFILE.repTarget : [8, PROG_TARGET_REPS]
 const setRepsOf  = (s) => (s && Array.isArray(s.segments)) ? s.segments.reduce((a,g)=>a+(g.reps||0),0) : ((s && s.reps) || 0)
-const setBandsOf = (s) => (s && Array.isArray(s.segments)) ? (((s.segments[0]||{}).bands) || []) : ((s && s.bands) || [])
-// Does this set name a band ANYWHERE? setBandsOf reads only the FIRST segment,
+const setBandsOf = (s) => RBTS_REPORTS.setBands(s)
+// Does this set name a band ANYWHERE? setBandsOf reads only the WORKING phase,
 // which is right for the ATTACH AT picker (one rig per set) but wrong as a
 // "has any band" test: a drop set whose first phase is still empty would
 // report none. The fold button gates on this.
@@ -726,7 +729,8 @@ const nextSide = (cur) => cur == null ? 'L' : (cur === 'L' ? 'R' : null)
 // Partial reps (SPEC_partial_reps.md): optional set-level count of partial-ROM
 // reps done after the full reps. Display-only — never counted in progression,
 // sseReps, or volume-load.
-const partialsSfx = (s) => (s && s.partials > 0) ? ` +${s.partials}p` : ''
+// Takes a SET or a PHASE. "+3p@3/4" when the range was named.
+const partialsSfx = (s) => { const t = RBTS_REPORTS.partialsPhrase(s); return t ? ' ' + t : '' }
 /* The time-under-load suffix for a LOGGED set, in HISTORY and in the TODAY
    card's LAST preview. One helper so those sites cannot drift -- the reason
    partialsSfx sits beside it.
@@ -766,16 +770,15 @@ function tulSfx(s, exId) {
    returns the standard and would report perfect adherence for a set nobody
    timed.
 
-   PHASE 0 AND ONLY PHASE 0, AND THAT IS DELIBERATE. `workingSetOf` judges an
-   intensifier set on its FIRST PHASE, so the cadence reported for the set is
+   ONE PHASE ONLY, AND THAT IS DELIBERATE. `workingSetOf` judges an
+   intensifier set on its WORKING PHASE (the first with a full rep), so the cadence reported for the set is
    the cadence of the phase the progression judgment is made on. Do not
    average the phases here: the suffix would then disagree with the READY
    badge rendered beside it. */
 function cadSfx(s, exId) {
   if (!s) return ''
   if (RBTS_REPORTS.isTimeBased(exId)) return ''
-  const segs = RBTS_REPORTS.setSegments(s)
-  const a = RBTS_REPORTS.actualCadence(segs[0] || {}, s, cadCtx(), exId)
+  const a = RBTS_REPORTS.actualCadence(RBTS_REPORTS.workPhase(s), s, cadCtx(), exId)
   if (a == null) return ''
   const std = secPerRepNow()
   const flag = RBTS_REPORTS.cadenceFlag(a, std)
@@ -804,7 +807,10 @@ const initSets = (id, n, gearItems, carryBands) =>
        fresh exercise seeded through the stale snapshot would ignore the RIR
        control until the page reloaded. */
     () => ({reps:0, bands:(carryBands || []).slice(), rir:rirTargetNow()}))
-const setHasData = (s) => (s && Array.isArray(s.segments))
+/* PARTIALS ALONE ARE A LOGGED SET (Greg, 2026-11-29): no full rep was possible
+   but a couple of partials were. Without this a bodyweight or dumbbell set of
+   0 full reps was dropped on save. */
+const setHasData = (s) => (RBTS_REPORTS.setPartials(s) > 0) ? true : (s && Array.isArray(s.segments))
   ? s.segments.some(g => (g.reps||0) > 0 || (g.bands||[]).length > 0)
   : !!(s && ((s.reps||0) > 0 || (s.bands||[]).length > 0))
 /* `d` for the fold, matching rbts_reports.js setTopLoad. `doubled` is a
@@ -814,8 +820,7 @@ const setHasData = (s) => (s && Array.isArray(s.segments))
 function setTopLoad(st) {
   const d = (st && st.doubled) ? 2 : 1
   if (RBTS_PHASE1 && RBTS_PHASE1.normalizeSet) {
-    const n = RBTS_PHASE1.normalizeSet(st)
-    return n.segments.reduce((m,seg) => {
+    return RBTS_REPORTS.loadPhases(st).reduce((m,seg) => {
       const sr = d * (seg.bands||[]).reduce((a,id)=>a+bandResById(id), 0)
       return sr > m ? sr : m
     }, 0)
@@ -836,9 +841,16 @@ function cleanExercises(ex) {
     out[id] = sets.map(s => {
       const o = { reps: s.reps || 0, bands: (s.bands||[]).slice() }
       if (s.drop) o.drop = true
-      if (s.intensifier && s.intensifier !== 'straight') o.intensifier = s.intensifier
+      if (s.intensifier && s.intensifier !== 'straight') {
+        o.intensifier = s.intensifier
+        const al = RBTS_REPORTS.alsoOf(s)
+        if (al.length) o.also = al
+      }
       if (s.rir != null && s.rir !== '') o.rir = s.rir
-      if (s.partials) o.partials = s.partials
+      if (s.partials) {
+        o.partials = s.partials
+        if (RBTS_REPORTS.partialRomOf(s)) o.partialRom = s.partialRom
+      }
       /* This function REBUILDS each set field by field, so anything not named
          here is silently discarded at save time -- the user sees the value on
          screen and it is gone from the entry. Two were:
@@ -852,6 +864,11 @@ function cleanExercises(ex) {
          why neither showed up there. */
       if (s.doubled) o.doubled = true
       if (s.side === 'L' || s.side === 'R') o.side = s.side
+      /* THE IRON was the third, until 2026-11-29: a dumbbell set was saved
+         from TODAY with no weight. */
+      if (s.dbLb > 0) { o.dbLb = s.dbLb; if (s.dbCount > 0) o.dbCount = s.dbCount }
+      const pIds = RBTS_REPORTS.setPartners(s)
+      if (pIds.length) o.partners = pIds
       /* CADENCE AND TIME UNDER LOAD (2026-11-07). Named here for exactly the
          reason the comment above gives: this function rebuilds field by
          field, and the two fields that comment is about were lost that way.
@@ -865,6 +882,11 @@ function cleanExercises(ex) {
           if (typeof g.tulSec === 'number' && isFinite(g.tulSec) && g.tulSec > 0) q.tulSec = g.tulSec
           if (typeof g.gapSec === 'number' && isFinite(g.gapSec) && g.gapSec > 0) q.gapSec = g.gapSec
           if (g.cadenceSec) q.cadenceSec = g.cadenceSec
+          if (g.dbLb > 0) { q.dbLb = g.dbLb; if (g.dbCount > 0) q.dbCount = g.dbCount }
+          if (g.partials > 0) {
+            q.partials = g.partials
+            if (RBTS_REPORTS.partialRomOf(g)) q.partialRom = g.partialRom
+          }
           return q
         })
       return o
@@ -2833,7 +2855,107 @@ function PhaseTime({ phase, set, onChange, showGap, exId }) {
   )
 }
 
-function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFlag, progSides, gearInv, gear, onGearChange, attachHeightIn, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, loadStamp, entryDate, scheduledId, substituteCtx, onSubstitute }) {
+/* MY BANDS as the App last held it. State, not localStorage: a signed-in user's
+   list lives in Firestore and the local copy is not kept current. */
+let _ownedBands = getLocalMyBands()
+/* What + PHASE / DROP may step down to on RUN THE RACK. */
+function rackOpts() {
+  return { bands: BANDS, owned: _ownedBands, dumbbells: getLocalMyDumbbells() }
+}
+/* THE ALSO BOXES: a second, third and fourth intensifier on one set. Shown
+   only once the first is chosen; the next empty box appears as each fills.
+   Mirrors fitness_app.html. */
+function AlsoPicker({ set, onPick }) {
+  const list = RBTS_REPORTS.intensAll(set)
+  if (!list.length) return null
+  const slots = []
+  for (let b = 1; b <= Math.min(RBTS_REPORTS.ALSO_MAX, list.length); b++) slots.push(b)
+  return (
+    <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',marginTop:6}}>
+      <span style={{fontFamily:'monospace',fontSize:9,color:C.amber}}>ALSO</span>
+      {slots.map(slot => {
+        const cur = list[slot] || 'straight'
+        return (
+          <select key={slot} value={cur} title="Another intensifier used on this same set (optional)"
+            onChange={e => onPick(slot, e.target.value)}
+            style={{background:C.bgInput,color:cur==='straight'?C.textSec:C.amber,
+              border:`1px solid ${cur==='straight'?'rgba(255,255,255,0.12)':C.amber+'66'}`,
+              borderRadius:4,padding:'6px 4px',fontSize:10,fontFamily:'monospace',maxWidth:150}}>
+            {INTENS_OPTS.filter(k => k==='straight' || k===cur || list.indexOf(k)<0)
+              .map(k => <option key={k} value={k}>{k==='straight'?'— none —':intensLabel(k)}</option>)}
+          </select>
+        )
+      })}
+    </div>
+  )
+}
+/* +P AND HOW FAR EACH ONE WENT. Takes a SET or a PHASE as `g`. Always drawn,
+   whatever the reps box holds: partials with no full rep are a real result.
+   One patch per change, so a caller writes it in one call. */
+function PartialsBox({ g, amber, title, onPatch }) {
+  const rom = RBTS_REPORTS.partialRomOf(g)
+  return (
+    <span style={{display:'inline-flex',alignItems:'center',gap:3,flexShrink:0}}>
+      <span style={{fontFamily:'monospace',fontSize:10,color:amber?C.amber:C.textSec,marginLeft:6}}>{amber?'PARTIALS':'+P'}</span>
+      <input type="number" min="0" max="99" value={g.partials==null?'':g.partials} placeholder="0" title={title}
+        onChange={e=>{const v=e.target.value; onPatch({partials: v===''?undefined:Math.max(0,parseInt(v)||0)})}}
+        style={{...inputStyle,width:34,textAlign:'center',padding:'6px 3px',fontSize:12}}/>
+      <select value={rom||''} title="How much of the full range each partial covered (optional)"
+        onChange={e=>onPatch({partialRom: e.target.value||undefined})}
+        style={{background:C.bgInput,color:rom?C.text:C.textSec,
+          border:'1px solid rgba(255,255,255,0.12)',borderRadius:4,padding:'6px 2px',fontSize:10,fontFamily:'monospace'}}>
+        <option value="">ROM</option>
+        {RBTS_REPORTS.PARTIAL_ROMS.map(r => <option key={r} value={r}>{r}</option>)}
+      </select>
+    </span>
+  )
+}
+/* Is a partials technique among this set's choices? Amber label. */
+const isPartialsSet = (s) => RBTS_REPORTS.hasIntens(s,'partials') || RBTS_REPORTS.hasIntens(s,'lengthened_partials')
+/* THE WITH BOXES of a SUPERSET (one) or a TRISET (two). Optional: the label
+   alone is a valid log. Opposing muscles are listed first -- Greg's general
+   rule -- and nothing is forbidden. Mirrors fitness_app.html. */
+function PartnerPicker({ exId, set, ids, onChange }) {
+  const max = RBTS_REPORTS.setPartnerMax(set)
+  if (!max) return null
+  const chosen = RBTS_REPORTS.setPartners(set)
+  const opts = RBTS_REPORTS.partnerOptions(exId, ids || [], set, x => exGroup(Number(x)))
+  const nm = (x) => EXERCISE_NAMES[x] || ('#' + x)
+  const boxes = []
+  for (let b = 0; b < Math.min(max, chosen.length + 1); b++) boxes.push(b)
+  return (
+    <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',marginTop:6}}>
+      <span style={{fontFamily:'monospace',fontSize:9,color:C.amber}}>WITH</span>
+      {boxes.map(slot => {
+        const free = (x) => chosen.indexOf(x) < 0 || chosen[slot] === x
+        return (
+          <select key={slot} value={chosen[slot] == null ? '' : String(chosen[slot])}
+            title="The exercise you did back to back with this one (optional)"
+            onChange={e => {
+              const v = e.target.value
+              onChange(RBTS_REPORTS.partnersAfter(set, slot, v === '' ? null : Number(v)))
+            }}
+            style={{background:C.bgInput,color:C.text,border:`1px solid ${C.amber}66`,
+              borderRadius:4,padding:'6px 4px',fontSize:10,fontFamily:'monospace',maxWidth:200}}>
+            <option value="">— choose (optional) —</option>
+            {opts.opposing.filter(free).length > 0 && (
+              <optgroup label="OPPOSING MUSCLE">
+                {opts.opposing.filter(free).map(x => <option key={x} value={String(x)}>{nm(x)}</option>)}
+              </optgroup>
+            )}
+            {opts.other.filter(free).length > 0 && (
+              <optgroup label="OTHER EXERCISES">
+                {opts.other.filter(free).map(x => <option key={x} value={String(x)}>{nm(x)}</option>)}
+              </optgroup>
+            )}
+          </select>
+        )
+      })}
+    </div>
+  )
+}
+
+function LoggedExCard({ id, role, techKey, sessionIds, sets, onSetsChange, prevSets, progFlag, progSides, gearInv, gear, onGearChange, attachHeightIn, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, loadStamp, entryDate, scheduledId, substituteCtx, onSubstitute }) {
   scheduledId = scheduledId || null
   substituteCtx = substituteCtx || null
   onSubstitute = onSubstitute || null
@@ -2845,7 +2967,7 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
 
   function addSet() {
     const last = sets[sets.length-1]
-    const lb = last ? (Array.isArray(last.segments) ? (((last.segments[0]||{}).bands)||[]) : (last.bands||[])) : []
+    const lb = last ? setBandsOf(last) : []
     const lr = last ? (Array.isArray(last.segments) ? 0 : (last.reps||0)) : 0
     /* rir is SEEDED, not left absent -- matching fitness_app.html's
        LoggedExCard.addSet, which has always done this. The PWA's did not, and
@@ -2916,10 +3038,10 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
     onSetsChange(sets.map((s,idx) => idx===i ? {...s,...patch} : s))
   }
   // ── Phase 2: intensifier + segmented-set editing ──
-  const usesSeg = (s) => { const k=setIntensifier(s); return !!(INTENS[k] && INTENS[k].usesSegments) }
+  const usesSeg = (s) => listUsesSeg(RBTS_REPORTS.intensAll(s))
   /* The synthesized phase carries the PHASE-level fields -- a simple set IS
      one phase. Mirrors RBTS_REPORTS.setSegments. */
-  const segsOf  = (s) => { if (Array.isArray(s.segments)) return s.segments; const g = {bands:(s.bands||[]).slice(), reps:s.reps||0}; if (typeof s.tulSec === 'number') g.tulSec = s.tulSec; if (s.cadenceSec) g.cadenceSec = s.cadenceSec; return [g] }
+  const segsOf  = (s) => { if (Array.isArray(s.segments)) return s.segments; const g = {bands:(s.bands||[]).slice(), reps:s.reps||0}; if (typeof s.tulSec === 'number') g.tulSec = s.tulSec; if (s.cadenceSec) g.cadenceSec = s.cadenceSec; if (s.dbLb > 0) { g.dbLb = s.dbLb; if (s.dbCount > 0) g.dbCount = s.dbCount }; return [g] }
   /* COLLAPSING A SEGMENTED SET IS ONE RULE AND IT LIVES IN THE ENGINE.
      RBTS_REPORTS.collapseSegments holds it, and all FOUR editors -- the
      TODAY card and the HISTORY editor in each app -- call it. Written out
@@ -2933,9 +3055,16 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
     const cl = RBTS_REPORTS.collapseSegments(n)
     n.bands = cl.bands; n.reps = cl.reps
     if (cl.tulSec != null) n.tulSec = cl.tulSec; else delete n.tulSec
+    /* The iron follows the bands. null means "no dumbbell", applied by
+       DELETING -- the contract tulSec's null has. */
+    if (cl.dbLb != null) n.dbLb = cl.dbLb; else delete n.dbLb
+    if (cl.dbCount != null) n.dbCount = cl.dbCount; else delete n.dbCount
     /* PHASE 0'S CADENCE ONLY WHERE THE SET HAS NONE. A set-level override is
        the lifter's own and a phase must not overwrite it. */
     if (cl.cadenceSec && !n.cadenceSec) n.cadenceSec = cl.cadenceSec
+    /* Partials sum onto the set, the same DELETE-on-null contract. */
+    if (cl.partials != null) n.partials = cl.partials; else delete n.partials
+    if (cl.partialRom != null) n.partialRom = cl.partialRom; else delete n.partialRom
     delete n.segments
     return n
   }
@@ -2957,38 +3086,44 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
       'will be DELETED.' + BR +
       'Time the remaining phases first if you want to keep it.')
   }
-  function changeIntens(i, k) {
-    const wantSegK = !!(INTENS[k] && INTENS[k].usesSegments)
+  function changeIntens(i, k, slot) {
+    const wantSegK = listUsesSeg(RBTS_REPORTS.intensAfter(sets[i], slot||0, k))
     if (!wantSegK && !collapseOk(sets[i])) return
     onSetsChange(sets.map((ss,idx) => {
       if (idx!==i) return ss
       const n = {...ss}
-      const wantSeg = !!(INTENS[k] && INTENS[k].usesSegments)
-      if (k==='straight') {
-        if (Array.isArray(n.segments)) applyCollapse(n)
-        delete n.segments; delete n.intensifier; delete n.drop
-      } else {
-        n.intensifier=k; delete n.drop
-        if (wantSeg && !Array.isArray(n.segments)) {
-          /* A simple set IS one phase, so tulSec/cadenceSec on the set are
-             that phase's own figure. gapSec is not carried: nothing precedes
-             a single phase. Mirrors RBTS_REPORTS.setSegments. */
-          const g0 = {bands:(n.bands||[]).slice(), reps:n.reps||0}
-          if (typeof n.tulSec === 'number') g0.tulSec = n.tulSec
-          if (n.cadenceSec) g0.cadenceSec = n.cadenceSec
-          n.segments=[g0]; delete n.bands; delete n.reps
-        /* THE TIME MOVES, IT IS NOT COPIED. Leaving n.tulSec in place gave
-           the figure TWO homes: the phase was then edited while the set
-           kept the old value, and collapsing the set later restored it --
-           a figure three edits stale, wearing a MEASURED badge. One home
-           for one measurement. cadenceSec goes with it for the same
-           reason: it is a PHASE-level field, and setSegments reads it off
-           the set only when there are no phases to read it from. */
-          delete n.tulSec; delete n.cadenceSec
-        } else if (!wantSeg && Array.isArray(n.segments)) {
-          applyCollapse(n)
-        }
+      /* The FIRST dropdown is slot 0; ALSO boxes are 1 and up. Clearing the
+         first promotes the next, and one phased choice makes the row phases. */
+      const list = RBTS_REPORTS.intensAfter(n, slot||0, k)
+      const wantSeg = listUsesSeg(list)
+      RBTS_REPORTS.applyIntens(n, list)
+      if (wantSeg && !Array.isArray(n.segments)) {
+        /* A simple set IS one phase, so tulSec/cadenceSec on the set are
+           that phase's own figure. gapSec is not carried: nothing precedes
+           a single phase. Mirrors RBTS_REPORTS.setSegments. */
+        const g0 = {bands:(n.bands||[]).slice(), reps:n.reps||0}
+        if (typeof n.tulSec === 'number') g0.tulSec = n.tulSec
+        if (n.cadenceSec) g0.cadenceSec = n.cadenceSec
+        /* PARTIALS MOVE TO PHASE 1, never copied: one home for one count. */
+        if (n.partials > 0) { g0.partials = n.partials; if (n.partialRom) g0.partialRom = n.partialRom }
+        /* THE IRON MOVES TOO (2026-11-29): it is phase-level, like the bands, and
+           was left on the set where no reader of a segmented set looks. */
+        if (n.dbLb > 0) { g0.dbLb = n.dbLb; if (n.dbCount > 0) g0.dbCount = n.dbCount }
+        n.segments=[g0]; delete n.bands; delete n.reps
+      /* THE TIME MOVES, IT IS NOT COPIED. Leaving n.tulSec in place gave
+         the figure TWO homes: the phase was then edited while the set
+         kept the old value, and collapsing the set later restored it --
+         a figure three edits stale, wearing a MEASURED badge. One home
+         for one measurement. cadenceSec goes with it for the same
+         reason: it is a PHASE-level field, and setSegments reads it off
+         the set only when there are no phases to read it from. */
+        delete n.tulSec; delete n.cadenceSec
+        delete n.partials; delete n.partialRom
+        delete n.dbLb; delete n.dbCount
+      } else if (!wantSeg && Array.isArray(n.segments)) {
+        applyCollapse(n)
       }
+      RBTS_REPORTS.prunePartners(n)
       return n
     }))
   }
@@ -3011,7 +3146,6 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
     onSetsChange(sets.map((ss,idx) => {
       if (idx!==i) return ss
       const n={...ss}; const segs=(n.segments||segsOf(ss)).map(g=>({...g}))
-      const last=segs[segs.length-1]||{bands:[],reps:0}
       /* A SEED SITE CARRIES NOTHING. Greg's ruling, 2026-11-08:
          "the cadence is on the set so a new set would start it's own
          cadence". A set with no cadenceSec of its own is not a set with no
@@ -3022,7 +3156,9 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
          default for everything seeded after it.
          tulSec and gapSec were never carried here and must not be: they are
          MEASUREMENTS of something that happened, and this set has not. */
-      const ns={bands:(last.bands||[]).slice(), reps:0}
+      /* ONE RULE, in the engine: copies the load, and on RUN THE RACK fills in
+         the next lighter one. It carries no time, gap or cadence. */
+      const ns=RBTS_REPORTS.nextPhase(n, rackOpts())
       segs.push(ns); n.segments=segs; delete n.bands; delete n.reps; return n
     }))
   }
@@ -3282,6 +3418,9 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
                     onClick={()=>removeSet(i)}>✕</button>
                 )}
               </div>
+              <AlsoPicker set={s} onPick={(slot,k) => changeIntens(i, k, slot)}/>
+              <PartnerPicker exId={id} set={s} ids={sessionIds}
+                onChange={v=>updateSet(i,'partners',v)}/>
               {seg ? (
                 <div style={{display:'flex',flexDirection:'column',gap:5,marginTop:6}}>
                   {segs.map((g,gi) => (
@@ -3306,6 +3445,9 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
                         <button style={{...btn(false),padding:'6px 11px',fontSize:14}}
                           onClick={()=>updateSeg(i,gi,'reps',(g.reps||0)+1)}>+</button>
                         <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:2}}>reps</span>
+                        <PartialsBox g={g} amber={isPartialsSet(s)}
+                          title="Partial reps in this phase, after its full reps or on their own (blank = none)"
+                          onPatch={pt => updateSegFields(i,gi,pt)}/>
                       </div>
                       {segs.length > 1 && (
                         <button style={{...btn(false,C.red),fontSize:11,padding:'6px 10px',flexShrink:0}}
@@ -3322,11 +3464,10 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
                     <span style={{fontFamily:'monospace',fontSize:9,color:C.dimGray}}>
                       {segs.reduce((a,g)=>a+(g.reps||0),0)} total reps · one RIR for the whole set
                     </span>
-                    <span style={{fontFamily:'monospace',fontSize:9,color:C.dimGray}}>+P</span>
-                    <input type="number" min="0" max="99" value={s.partials==null?'':s.partials} placeholder="0"
+                    {/* A set logged before 2026-11-29 holds ONE count for the whole set. */}
+                    {s.partials != null && <PartialsBox g={s} amber={isPartialsSet(s)}
                       title="Partial reps at the end of the whole set (blank = none)"
-                      onChange={e=>{const v=e.target.value; updateSet(i,'partials', v===''?undefined:Math.max(0,parseInt(v)||0))}}
-                      style={{...inputStyle,width:34,textAlign:'center',padding:'6px 3px',fontSize:12}}/>
+                      onPatch={pt => updateSetFields(i,pt)}/>}
                   </div>
                 </div>
               ) : (
@@ -3349,11 +3490,9 @@ function LoggedExCard({ id, role, techKey, sets, onSetsChange, prevSets, progFla
                     <button style={{...btn(false),padding:'6px 11px',fontSize:14}}
                       onClick={()=>updateSet(i,'reps',(s.reps||0)+1)}>+</button>
                     <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:2}}>reps</span>
-                    <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:6}}>+P</span>
-                    <input type="number" min="0" max="99" value={s.partials==null?'':s.partials} placeholder="0"
-                      title="Partial reps done after the full-ROM reps (blank = none)"
-                      onChange={e=>{const v=e.target.value; updateSet(i,'partials', v===''?undefined:Math.max(0,parseInt(v)||0))}}
-                      style={{...inputStyle,width:34,textAlign:'center',padding:'6px 3px',fontSize:12}}/>
+                    <PartialsBox g={s} amber={isPartialsSet(s)}
+                      title="Partial reps done after the full-ROM reps, or on their own when no full rep was possible (blank = none)"
+                      onPatch={pt => updateSetFields(i,pt)}/>
                   </div>
                  </div>
                  <PhaseTime phase={s} set={s} showGap={false} exId={id}
@@ -3666,7 +3805,7 @@ function LoggedSessionView({ prog, sKey, week, exercises, onExercisesChange, tod
     const progFlag  = ps.ready
     const stalled   = ps.stalled
     return (
-      <LoggedExCard key={slot} id={effId} role={role}
+      <LoggedExCard key={slot} id={effId} role={role} sessionIds={sessionIds}
         techKey={techMap[slot]||null}
         sets={getOrInit(effId)} onSetsChange={s=>updateEx(effId,s)}
         prevSets={prev} progFlag={progFlag} progSides={progSides} stalled={stalled}
@@ -3703,6 +3842,9 @@ function LoggedSessionView({ prog, sKey, week, exercises, onExercisesChange, tod
     if (prescribedIds[schedId]) prescribedIds[String(subs[schedId])] = true
   })
   const extraIds = Object.keys(exercises||{}).filter(id => !prescribedIds[id])
+  const sessionIds = [...Object.values(session.primary), ...Object.values(session.accessories)]
+    .map(b => subs[String(b)] != null ? Number(subs[String(b)]) : Number(b))
+    .concat(extraIds.map(Number))
   let srchResults = []
   if (addSrch.trim()) {
     const q = addSrch.toLowerCase()
@@ -3718,7 +3860,7 @@ function LoggedSessionView({ prog, sKey, week, exercises, onExercisesChange, tod
           style={{position:'absolute',top:4,right:4,zIndex:2,background:C.bgPanel,
             color:C.amber,border:`1px solid ${C.amber}66`,borderRadius:4,
             fontSize:11,lineHeight:1,cursor:'pointer',padding:'2px 6px'}}>✕</button>
-        <LoggedExCard id={id} role={'added'} techKey={null}
+        <LoggedExCard id={id} role={'added'} techKey={null} sessionIds={sessionIds}
           sets={getOrInit(id)} onSetsChange={s=>updateEx(id,s)}
           prevSets={prev} progFlag={false}
           gearInv={gearInv} gear={(gear||{})[String(id)]||[]}
@@ -7006,7 +7148,7 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
   })
   const addSet = (id) => setEx(prev => {
     const n = { ...prev }; const arr = (n[id] || []).slice(); const last = arr[arr.length - 1]
-    const lb = last ? (Array.isArray(last.segments) ? (((last.segments[0]||{}).bands)||[]) : (last.bands||[])) : []
+    const lb = last ? setBandsOf(last) : []
     const lr = last ? (Array.isArray(last.segments) ? 0 : (last.reps||0)) : 0
     const ns = { reps: lr, bands: lb.slice() }
     // The fold belongs to the stack being copied — see LoggedExCard.addSet.
@@ -7080,10 +7222,10 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
     return !!RBTS_REPORTS.beltPlateOf(g, gearOf) && RBTS_REPORTS.beltBeltPresent(g, gearOf)
   }
   // ── Phase-aware editing (mirrors LoggedExCard so ✎ EDIT handles segmented/intensifier/RIR sets) ──
-  const usesSeg = (s) => { const k=setIntensifier(s); return !!(INTENS[k] && INTENS[k].usesSegments) }
+  const usesSeg = (s) => listUsesSeg(RBTS_REPORTS.intensAll(s))
   /* The synthesized phase carries the PHASE-level fields -- a simple set IS
      one phase. Mirrors RBTS_REPORTS.setSegments. */
-  const segsOf  = (s) => { if (Array.isArray(s.segments)) return s.segments; const g = {bands:(s.bands||[]).slice(), reps:s.reps||0}; if (typeof s.tulSec === 'number') g.tulSec = s.tulSec; if (s.cadenceSec) g.cadenceSec = s.cadenceSec; return [g] }
+  const segsOf  = (s) => { if (Array.isArray(s.segments)) return s.segments; const g = {bands:(s.bands||[]).slice(), reps:s.reps||0}; if (typeof s.tulSec === 'number') g.tulSec = s.tulSec; if (s.cadenceSec) g.cadenceSec = s.cadenceSec; if (s.dbLb > 0) { g.dbLb = s.dbLb; if (s.dbCount > 0) g.dbCount = s.dbCount }; return [g] }
   /* COLLAPSING A SEGMENTED SET IS ONE RULE AND IT LIVES IN THE ENGINE.
      RBTS_REPORTS.collapseSegments holds it, and all FOUR editors -- the
      TODAY card and the HISTORY editor in each app -- call it. Written out
@@ -7097,9 +7239,16 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
     const cl = RBTS_REPORTS.collapseSegments(n)
     n.bands = cl.bands; n.reps = cl.reps
     if (cl.tulSec != null) n.tulSec = cl.tulSec; else delete n.tulSec
+    /* The iron follows the bands. null means "no dumbbell", applied by
+       DELETING -- the contract tulSec's null has. */
+    if (cl.dbLb != null) n.dbLb = cl.dbLb; else delete n.dbLb
+    if (cl.dbCount != null) n.dbCount = cl.dbCount; else delete n.dbCount
     /* PHASE 0'S CADENCE ONLY WHERE THE SET HAS NONE. A set-level override is
        the lifter's own and a phase must not overwrite it. */
     if (cl.cadenceSec && !n.cadenceSec) n.cadenceSec = cl.cadenceSec
+    /* Partials sum onto the set, the same DELETE-on-null contract. */
+    if (cl.partials != null) n.partials = cl.partials; else delete n.partials
+    if (cl.partialRom != null) n.partialRom = cl.partialRom; else delete n.partialRom
     delete n.segments
     return n
   }
@@ -7121,35 +7270,41 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
       'will be DELETED.' + BR +
       'Time the remaining phases first if you want to keep it.')
   }
-  const changeIntens = (id, i, k) => {
-    const wantSegK = !!(INTENS[k] && INTENS[k].usesSegments)
+  const changeIntens = (id, i, k, slot) => {
+    const wantSegK = listUsesSeg(RBTS_REPORTS.intensAfter((ex[id]||[])[i], slot||0, k))
     if (!wantSegK && !collapseOk((ex[id]||[])[i])) return
     return mapSet(id, i, n => {
-    const wantSeg = !!(INTENS[k] && INTENS[k].usesSegments)
-    if (k==='straight') {
-      if (Array.isArray(n.segments)) applyCollapse(n)
-      delete n.segments; delete n.intensifier; delete n.drop
-    } else {
-      n.intensifier=k; delete n.drop
-      if (wantSeg && !Array.isArray(n.segments)) {
-        /* A simple set IS one phase, so tulSec/cadenceSec on the set are
-           that phase's own figure. gapSec is not carried: nothing precedes
-           a single phase. Mirrors RBTS_REPORTS.setSegments. */
-        const g0 = {bands:(n.bands||[]).slice(), reps:n.reps||0}
-        if (typeof n.tulSec === 'number') g0.tulSec = n.tulSec
-        if (n.cadenceSec) g0.cadenceSec = n.cadenceSec
-        n.segments=[g0]; delete n.bands; delete n.reps
-        /* THE TIME MOVES, IT IS NOT COPIED. Leaving n.tulSec in place gave
-           the figure TWO homes: the phase was then edited while the set
-           kept the old value, and collapsing the set later restored it --
-           a figure three edits stale, wearing a MEASURED badge. One home
-           for one measurement. cadenceSec goes with it for the same
-           reason: it is a PHASE-level field, and setSegments reads it off
-           the set only when there are no phases to read it from. */
-        delete n.tulSec; delete n.cadenceSec
-      }
-      else if (!wantSeg && Array.isArray(n.segments)) { applyCollapse(n) }
+    /* The FIRST dropdown is slot 0; ALSO boxes are 1 and up. Clearing the
+       first promotes the next, and one phased choice makes the row phases. */
+    const list = RBTS_REPORTS.intensAfter(n, slot||0, k)
+    const wantSeg = listUsesSeg(list)
+    RBTS_REPORTS.applyIntens(n, list)
+    if (wantSeg && !Array.isArray(n.segments)) {
+      /* A simple set IS one phase, so tulSec/cadenceSec on the set are
+         that phase's own figure. gapSec is not carried: nothing precedes
+         a single phase. Mirrors RBTS_REPORTS.setSegments. */
+      const g0 = {bands:(n.bands||[]).slice(), reps:n.reps||0}
+      if (typeof n.tulSec === 'number') g0.tulSec = n.tulSec
+      if (n.cadenceSec) g0.cadenceSec = n.cadenceSec
+      /* PARTIALS MOVE TO PHASE 1, never copied: one home for one count. */
+      if (n.partials > 0) { g0.partials = n.partials; if (n.partialRom) g0.partialRom = n.partialRom }
+      /* THE IRON MOVES TOO (2026-11-29): it is phase-level, like the bands, and
+         was left on the set where no reader of a segmented set looks. */
+      if (n.dbLb > 0) { g0.dbLb = n.dbLb; if (n.dbCount > 0) g0.dbCount = n.dbCount }
+      n.segments=[g0]; delete n.bands; delete n.reps
+      /* THE TIME MOVES, IT IS NOT COPIED. Leaving n.tulSec in place gave
+         the figure TWO homes: the phase was then edited while the set
+         kept the old value, and collapsing the set later restored it --
+         a figure three edits stale, wearing a MEASURED badge. One home
+         for one measurement. cadenceSec goes with it for the same
+         reason: it is a PHASE-level field, and setSegments reads it off
+         the set only when there are no phases to read it from. */
+      delete n.tulSec; delete n.cadenceSec
+      delete n.partials; delete n.partialRom
+      delete n.dbLb; delete n.dbCount
     }
+    else if (!wantSeg && Array.isArray(n.segments)) { applyCollapse(n) }
+    RBTS_REPORTS.prunePartners(n)
     return n
     })
   }
@@ -7161,7 +7316,7 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
     const segs=(n.segments||segsOf(n)).map(g=>({...g})); segs[segIdx]={...segs[segIdx],...patch}; n.segments=segs; delete n.bands; delete n.reps; return n
   })
   const addSeg = (id, i) => mapSet(id, i, n => {
-    const segs=(n.segments||segsOf(n)).map(g=>({...g})); const last=segs[segs.length-1]||{bands:[],reps:0}
+    const segs=(n.segments||segsOf(n)).map(g=>({...g}))
     /* A SEED SITE CARRIES NOTHING. Greg's ruling, 2026-11-08:
          "the cadence is on the set so a new set would start it's own
          cadence". A set with no cadenceSec of its own is not a set with no
@@ -7172,7 +7327,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
          default for everything seeded after it.
          tulSec and gapSec were never carried here and must not be: they are
          MEASUREMENTS of something that happened, and this set has not. */
-    const ns={bands:(last.bands||[]).slice(), reps:0}
+    /* ONE RULE, in the engine: copies the load, and on RUN THE RACK fills in
+       the next lighter one. It carries no time, gap or cadence. */
+    const ns=RBTS_REPORTS.nextPhase(n, rackOpts())
     segs.push(ns); n.segments=segs; delete n.bands; delete n.reps; return n
   })
   const removeSeg = (id, i, segIdx) => mapSet(id, i, n => {
@@ -7369,6 +7526,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
                       onClick={()=>removeSet(id,i)}>✕</button>
                   )}
                 </div>
+                <AlsoPicker set={s} onPick={(slot,k) => changeIntens(id, i, k, slot)}/>
+                <PartnerPicker exId={id} set={s} ids={Object.keys(ex)}
+                  onChange={v=>updateSet(id,i,'partners',v)}/>
                 {seg ? (
                   <div style={{display:'flex',flexDirection:'column',gap:5,marginTop:6}}>
                     {segs.map((g,gi) => (
@@ -7390,6 +7550,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
                             style={{...inputStyle,width:46,textAlign:'center',padding:'6px 4px',fontSize:13}}/>
                           <button style={{...btn(false),padding:'6px 11px',fontSize:14}} onClick={()=>updateSeg(id,i,gi,'reps',(g.reps||0)+1)}>+</button>
                           <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:2}}>reps</span>
+                          <PartialsBox g={g} amber={isPartialsSet(s)}
+                            title="Partial reps in this phase, after its full reps or on their own (blank = none)"
+                            onPatch={pt => updateSegFields(id,i,gi,pt)}/>
                         </div>
                         {segs.length>1 && (
                           <button style={{...btn(false,C.red),fontSize:11,padding:'6px 10px',flexShrink:0}} onClick={()=>removeSeg(id,i,gi)}>✕</button>
@@ -7402,11 +7565,10 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
                     <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
                       <button style={{...btn(false,C.amber),fontSize:10,padding:'5px 10px'}} onClick={()=>addSeg(id,i)}>+ PHASE / DROP</button>
                       <span style={{fontFamily:'monospace',fontSize:9,color:C.dimGray}}>{segs.reduce((a,g)=>a+(g.reps||0),0)} total reps · one RIR for the whole set</span>
-                      <span style={{fontFamily:'monospace',fontSize:9,color:C.dimGray}}>+P</span>
-                      <input type="number" min="0" max="99" value={s.partials==null?'':s.partials} placeholder="0"
+                      {/* A set logged before 2026-11-29 holds ONE count for the whole set. */}
+                      {s.partials != null && <PartialsBox g={s} amber={isPartialsSet(s)}
                         title="Partial reps at the end of the whole set (blank = none)"
-                        onChange={e=>{const v=e.target.value; updateSet(id,i,'partials', v===''?undefined:Math.max(0,parseInt(v)||0))}}
-                        style={{...inputStyle,width:34,textAlign:'center',padding:'6px 3px',fontSize:12}}/>
+                        onPatch={pt => updateSetFields(id,i,pt)}/>}
                     </div>
                   </div>
                 ) : (
@@ -7427,11 +7589,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
                         style={{...inputStyle,width:46,textAlign:'center',padding:'6px 4px',fontSize:13}}/>
                       <button style={{...btn(false),padding:'6px 11px',fontSize:14}} onClick={()=>updateSet(id,i,'reps',(s.reps||0)+1)}>+</button>
                       <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:2}}>reps</span>
-                      <span style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,marginLeft:6}}>+P</span>
-                      <input type="number" min="0" max="99" value={s.partials==null?'':s.partials} placeholder="0"
-                        title="Partial reps done after the full-ROM reps (blank = none)"
-                        onChange={e=>{const v=e.target.value; updateSet(id,i,'partials', v===''?undefined:Math.max(0,parseInt(v)||0))}}
-                        style={{...inputStyle,width:34,textAlign:'center',padding:'6px 3px',fontSize:12}}/>
+                      <PartialsBox g={s} amber={isPartialsSet(s)}
+                        title="Partial reps done after the full-ROM reps, or on their own when no full rep was possible (blank = none)"
+                        onPatch={pt => updateSetFields(id,i,pt)}/>
                     </div>
                    </div>
                    <PhaseTime phase={s} set={s} showGap={false} exId={id}
@@ -7510,7 +7670,7 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
           }
           const b1=getBand(0),b2=getBand(1),b3=getBand(2)
           rows.push([e.date,dayName,e.programId||'',e.week||'',e.session,e.workoutNum||'',
-            exId,EXERCISE_NAMES[exId]||exId,si+1,setSide(s)||'',s.reps||0,s.partials||'',
+            exId,EXERCISE_NAMES[exId]||exId,si+1,setSide(s)||'',s.reps||0,RBTS_REPORTS.setPartials(s)||'',
             b1[0],b1[1],b2[0],b2[1],b3[0],b3[1]])
         })
       })
@@ -8126,11 +8286,11 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
                           {cadSfx(s,exId) && (
                             <span style={{fontFamily:'monospace',fontSize:10,
                               color:/FAST|SLOW/.test(cadSfx(s,exId))?C.amber:C.green}}
-                              title="Measured seconds divided by reps, for the first phase of the set -- the phase the progression judgment is made on.">
+                              title="Measured seconds divided by reps, for the working phase of the set (the first with a full rep) -- the phase the progression judgment is made on.">
                               {cadSfx(s,exId)}
                             </span>
                           )}
-                          {intens!=='straight' && <span style={{color:C.amber}}> ⚡{intensLabel(intens)}</span>}
+                          {intens!=='straight' && <span style={{color:C.amber}}> ⚡{RBTS_REPORTS.intensAll(s).map(intensLabel).join(' + ')}{RBTS_REPORTS.setPartners(s).length ? ' '+RBTS_REPORTS.partnerPhrase(s, x => EXERCISE_NAMES[x]) : ''}</span>}
                           {!segs && nameBands(setBandsOf(s)) && <span style={{color:C.dimGray}}> {nameBands(setBandsOf(s))}</span>}
                           {/* The iron, 2026-11-24. Matches fitness_app.html's history
                               line; a drop set names its iron per phase below. */}
@@ -8147,7 +8307,7 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
                         {segs && segs.map((g,j) => (
                           <div key={j} style={{fontFamily:'monospace',fontSize:10,color:C.dimGray,paddingLeft:18}}>
                             <span style={{color:C.amber}}>{j===0?'└':'·'} </span>
-                            <span style={{color:C.textSec}}>{g.reps||0}r</span>
+                            <span style={{color:C.textSec}}>{g.reps||0}r{partialsSfx(g)}</span>
                             {nameBands(g.bands) && <span> {nameBands(g.bands)}</span>}
                             {RBTS_REPORTS.dumbbellSetPhrase(g) && <span style={{color:C.readout}}> {RBTS_REPORTS.dumbbellSetPhrase(g)}</span>}
                           </div>
@@ -8868,6 +9028,7 @@ export default function App() {
   useEffect(() => { logRef.current = log }, [log])
   const [gear, setGear]               = useState([])
   const [myBands, setMyBands]         = useState([])
+  _ownedBands = myBands
   const [settings, setSettings]       = useState(() => getLocalSettings())
   const [customEx, setCustomEx]       = useState(() => getLocalCustomEx())
   /* Set when a cloud adopt found the SELECTED program gone -- deleted on

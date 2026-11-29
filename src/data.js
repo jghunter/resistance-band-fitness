@@ -219,6 +219,10 @@ export const TECHNIQUES = {
   "mechanical_drop_set":  "Mechanical Drop Set — after reaching MMF, change your body position or switch to an easier variation of the movement and keep going. Examples: flys then presses (isolation to compound) · incline push-ups then regular push-ups (hard angle to easier angle) · wide grip then a closer, more natural grip.",
   "m_set":                "M-Set — go to full range of motion, ease back 1/5 of the way, return to full ROM. Ease back 2/5, return to full ROM. Then 3/5 and return, then 4/5 and return, then ease back all the way to the start. All of that together is 1 M-Set. Tempo: 2 seconds up, 5–6 seconds down on each partial.",
   "30_10_30":             "30-10-30 — 12 reps total: the FIRST rep is a 30-second super-slow negative (lowering), then 10 normal full reps, then the LAST rep is another 30-second super-slow negative.",
+  "run_the_rack":         "Run the Rack — take a heavy weight to failure, then go straight to the next lighter one, and keep going down with no rest until you run out. Dumbbells, biceps curls: 20 lb, then 15, 10, 5 and 3. Bands: stay in one brand and length and step down, for example Dingzhou Baiyun Purple, then Black, Red and Yellow.",
+  "superset":             "Superset — do one set of two different exercises back to back with no rest between them. As a general rule, pair opposing muscles: chest press with a row (chest and back) · curls with kickbacks (biceps and triceps) · leg extensions with leg curls (quads and hamstrings).",
+  "triset":               "Triset — a superset with three exercises: do one set of each, back to back, and rest only after the third.",
+  "lengthened_partials":  "Lengthened Partials — partial reps done in the stretched part of the movement, where the working muscle is longest: the bottom half of a curl, a calf raise or a fly. Do them after your full reps, or on their own.",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

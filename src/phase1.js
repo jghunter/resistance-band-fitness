@@ -49,16 +49,28 @@
     straight:        { label: "Straight Set",          alters: "none",      sseMultiplier: 1.0,  jointFriendly: true,  minExperience: "novice",       order: 0 },
     one_and_quarter: { label: "1¼ Reps",               alters: "rom_tempo", sseMultiplier: 1.25, jointFriendly: true,  minExperience: "intermediate", order: 1 },
     drop_set:        { label: "Drop Set",              alters: "resistance", usesSegments: true,                       minExperience: "intermediate", order: 2 },
-    rest_pause:      { label: "Rest-Pause",            alters: "density",    usesSegments: true,                       minExperience: "intermediate", order: 3 },
-    tempo:           { label: "Slow Eccentric",        alters: "rom_tempo", sseMultiplier: 1.15, jointFriendly: true,  minExperience: "novice",       order: 4, params: { eccentricSec: 4 } },
-    super_slow_ecc:  { label: "Super-Slow Eccentric",  alters: "rom_tempo", sseMultiplier: 1.35, jointFriendly: true,  minExperience: "intermediate", order: 5, params: { eccentricSec: 10 } },
-    m_set:           { label: "M-Set",                 alters: "rom_tempo", sseMultiplier: 2.5, jointFriendly: true,   minExperience: "advanced",     order: 6, note: "multi-partial single rep: full + 1/4 + 1/2 + 3/4 returns; large TUT/rep (proxy ×2.5)" },
-    thirty_ten_thirty:{ label: "30-10-30",            alters: "density",    usesSegments: true,                       minExperience: "intermediate", order: 7, note: "30s eccentric + mid reps + 30s eccentric; log time-based bookend segments" },
-    iso_hold:        { label: "Isometric Hold",        alters: "isometric", timeBased: true,                          minExperience: "novice",       order: 8, note: "log hold seconds; not rep-multiplied" },
-    pre_exhaustion:  { label: "Pre-Exhaustion",        alters: "sequence",  isPairing: true,                          minExperience: "novice",       order: 9, note: "isolation immediately before compound, same muscle; a tag, not a multiplier" },
-    neg_accentuated: { label: "Negative-Accentuated",  alters: "rom_tempo", sseMultiplier: 1.30, jointFriendly: true,  minExperience: "advanced",     order: 10, note: "eccentric overload; concentric assisted/unloaded (e.g. step up to bar, lower slowly)" },
-    pause:           { label: "Paused Reps",           alters: "rom_tempo", sseMultiplier: 1.10, jointFriendly: true,  minExperience: "novice",       order: 11 },
-    cluster:         { label: "Cluster Set",           alters: "density",   usesSegments: true,                        minExperience: "intermediate", order: 12 },
+    rest_pause:      { label: "Rest-Pause",            alters: "density",    usesSegments: true,                       minExperience: "intermediate", order: 5 },
+    tempo:           { label: "Slow Eccentric",        alters: "rom_tempo", sseMultiplier: 1.15, jointFriendly: true,  minExperience: "novice",       order: 11, params: { eccentricSec: 4 } },
+    super_slow_ecc:  { label: "Super-Slow Eccentric",  alters: "rom_tempo", sseMultiplier: 1.35, jointFriendly: true,  minExperience: "intermediate", order: 13, params: { eccentricSec: 10 } },
+    m_set:           { label: "M-Set",                 alters: "rom_tempo", sseMultiplier: 2.5, jointFriendly: true,   minExperience: "advanced",     order: 14, note: "multi-partial single rep: full + 1/4 + 1/2 + 3/4 returns; large TUT/rep (proxy ×2.5)" },
+    thirty_ten_thirty:{ label: "30-10-30",            alters: "density",    usesSegments: true,                       minExperience: "intermediate", order: 15, note: "30s eccentric + mid reps + 30s eccentric; log time-based bookend segments" },
+    iso_hold:        { label: "Isometric Hold",        alters: "isometric", timeBased: true,                          minExperience: "novice",       order: 16, note: "log hold seconds; not rep-multiplied" },
+    pre_exhaustion:  { label: "Pre-Exhaustion",        alters: "sequence",  isPairing: true,                          minExperience: "novice",       order: 17, note: "isolation immediately before compound, same muscle; a tag, not a multiplier" },
+    neg_accentuated: { label: "Negative-Accentuated",  alters: "rom_tempo", sseMultiplier: 1.30, jointFriendly: true,  minExperience: "advanced",     order: 18, note: "eccentric overload; concentric assisted/unloaded (e.g. step up to bar, lower slowly)" },
+    pause:           { label: "Paused Reps",           alters: "rom_tempo", sseMultiplier: 1.10, jointFriendly: true,  minExperience: "novice",       order: 19 },
+    cluster:         { label: "Cluster Set",           alters: "density",   usesSegments: true,                        minExperience: "intermediate", order: 20 },
+    /* Added 2026-11-29 (docs/superpowers/specs/2026-11-29-intensifiers-design.md).
+       partials / superset / triset keep the PLAIN shape and count at face
+       value; super_slow is rom_tempo and is mirrored in rbts_reports.js's
+       ROM_TEMPO_SSE; the other three log phases. */
+    run_the_rack:    { label: "Run the Rack",          alters: "resistance", usesSegments: true,                       minExperience: "intermediate", order: 3 },
+    mechanical_drop_set: { label: "Mechanical Drop Set", alters: "resistance", usesSegments: true,                     minExperience: "intermediate", order: 4, note: "same band each phase; the POSITION changes" },
+    forced_reps:     { label: "Forced Reps",           alters: "density",    usesSegments: true,                       minExperience: "advanced",     order: 6, note: "phase 1 alone, phase 2 the helped reps" },
+    partials:        { label: "Partials",              alters: "none",                                                 minExperience: "novice",       order: 7, note: "full reps in reps, partials in +P" },
+    lengthened_partials: { label: "Lengthened Partials", alters: "none",                                             minExperience: "novice",       order: 8, note: "partial reps in the stretched part of the movement" },
+    superset:        { label: "Superset",              alters: "sequence",  isPairing: true,                          minExperience: "novice",       order: 9 },
+    triset:          { label: "Triset",                alters: "sequence",  isPairing: true,                          minExperience: "intermediate", order: 10 },
+    super_slow:      { label: "Super Slow",            alters: "rom_tempo", sseMultiplier: 1.15, jointFriendly: true,  minExperience: "novice",       order: 12 },
   };
 
   /* ======================================================================
@@ -595,10 +607,14 @@
   function sseReps(set) {
     var n = normalizeSet(set);
     var totalReps = n.segments.reduce(function (a, s) { return a + s.reps; }, 0);
-    if (n.alters === "rom_tempo") {
-      var m = (INTENSIFIERS[n.intensifier] || {}).sseMultiplier || 1;
-      return Math.round(totalReps * m * 10) / 10;
-    }
+    /* MORE THAN ONE INTENSIFIER (`also`, 2026-11-29): the LARGEST rom_tempo
+       credit applies. The credits are never multiplied together. */
+    var m = 0;
+    [n.intensifier].concat((set && Array.isArray(set.also)) ? set.also : []).forEach(function (k) {
+      var d = INTENSIFIERS[k];
+      if (d && d.alters === "rom_tempo") m = Math.max(m, d.sseMultiplier || 1);
+    });
+    if (m) return Math.round(totalReps * m * 10) / 10;
     // resistance/density: reps are honest; the real signal is in volume-load.
     return totalReps;
   }
