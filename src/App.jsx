@@ -7192,9 +7192,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
     setOp(prev => { const n = { ...prev }; delete n[id]; return n })
     setBp(prev => { const n = { ...prev }; delete n[id]; return n })
     setPs(prev => { const n = { ...prev }; delete n[id]; return n })
-    /* The taped band run -- a fourth orphan class, same reason as the three
-       above: an exercise removed and re-added must not inherit a run nobody
-       measured. */
+    /* The taped band run -- a fourth pricing input. Nothing can be re-added
+       here, so no exercise can inherit it, and save() drops it anyway. Cleared
+       so this editor matches every other removeEx in both apps. */
     setPt(prev => { const n = { ...prev }; delete n[id]; return n })
     /* And the bench rung, 2026-11-30. It prices nothing, and save() already
        drops it because it rebuilds from the exercises left; cleared here so
