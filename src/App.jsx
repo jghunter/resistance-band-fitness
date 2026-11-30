@@ -7196,6 +7196,10 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
        above: an exercise removed and re-added must not inherit a run nobody
        measured. */
     setPt(prev => { const n = { ...prev }; delete n[id]; return n })
+    /* And the bench rung, 2026-11-30. It prices nothing, and save() already
+       drops it because it rebuilds from the exercises left; cleared here so
+       this editor matches every other removeEx in both apps. */
+    setBr(prev => { const n = { ...prev }; delete n[id]; return n })
   }
   const updateAttach = (id, h) => setAt(prev => {
     const n = { ...prev }
