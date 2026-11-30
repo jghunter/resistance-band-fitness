@@ -7176,9 +7176,9 @@ function HistoryEntryEditor({ entry, onSave, onDelete, onDone, gearInv, log }) {
     setAt(prev => { const n = { ...prev }; delete n[id]; return n })
     /* The other THREE maps this editor holds, added 2026-10-21. They were
        orphaned here while this app's in-session removeEx already cleared all
-       six. All three are PRICING inputs keyed by exercise id, so leaving one
-       behind saves an entry that still names a rig for a lift the session no
-       longer contains.
+       six. All three are PRICING inputs keyed by exercise id. save() rebuilds
+       each map from the exercises left, so an orphan never reached a saved
+       entry; clearing it here is parity and a first line of defence.
        THIS COMMENT WAS WRONG UNTIL 2026-11-09. It said the removed exercise
        was "one click away, the ADD form is right there". IT IS NOT. THIS
        EDITOR CANNOT ADD AN EXERCISE AT ALL -- its controls are + SET,
