@@ -3947,7 +3947,8 @@
         return out;
       }
       var lbB = 0, refB = 0, anyB = false, allMeasured = true, minStrain = Infinity,
-          maxStrain = 0, firstStretch = null, anyExtrap = false, anyHeld = false;
+          maxStrain = 0, firstStretch = null, anyExtrap = false, anyHeld = false,
+          anyRead = false;
       ids.forEach(function (id) {
         var b = ctx.bandOf ? ctx.bandOf(id) : null;
         if (!b) return;
@@ -3972,6 +3973,7 @@
            "clamped" would be a false label on the first. */
         var span = readingSpanOf(geom, d * s);
         if (!span.brackets) allMeasured = false;
+        if (span.enough) anyRead = true;
         if (span.above) anyExtrap = true;
         if (span.below) anyHeld = true;
         lbB  += d * bandForceAt(b, d * s, geom);
@@ -4032,6 +4034,13 @@
           out.basis = "band path from the footplate and your attachment height, " +
                       "on your force-scale readings, but this footplate's own " +
                       "dimensions are not measured";
+        } else if (anyRead) {
+          /* Nothing above, nothing below, yet not all bracket: at least one band
+             in the stack has too few readings to use. Same rule as the
+             reference-strain branch. */
+          out.basis = "band path from the footplate and your attachment height, " +
+                      "on your force-scale readings for part of this stack and " +
+                      "the fitted curve for the rest";
         } else {
           out.basis = "band path from the footplate and your attachment height, " +
                       "on the fitted curve";
