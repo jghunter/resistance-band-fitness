@@ -832,7 +832,7 @@
      all three of effectiveLoad's branches need the same answer and had three
      copies of it -- and from 2026-11-04 they need a FINER answer than
      "brackets or not": above the top reading the figure is EXTRAPOLATED and
-     below the bottom one it is still HELD, and a basis that called both
+     below the bottom one it runs a line from the origin, and calling both
      "clamped" would be a false label on the new half. Two readers of one fact
      disagreeing in silence is this model's most repeated defect.
 
@@ -3739,7 +3739,8 @@
         ", " + pSpanText +
         (anyExtrapP ? ", EXTRAPOLATED past your highest force reading at the "
                     + "vendor's rated rate" : "") +
-        (anyHeldP ? ", HELD at your lowest force reading" : "") +
+        (anyHeldP ? ", on a straight line from zero to your lowest force "
+                  + "reading" : "") +
         (o.doubled ? ". doubled" : "");
       return out;
     }
@@ -3967,7 +3968,7 @@
 
            WHICH END matters for the basis, since 2026-11-04: above the top
            reading the figure is extrapolated at the vendor's rate, below the
-           bottom one it is still held at the lowest reading. Naming both
+           bottom one it runs a line from the origin (2026-11-10). Naming both
            "clamped" would be a false label on the first. */
         var span = readingSpanOf(geom, d * s);
         if (!span.brackets) allMeasured = false;
@@ -4001,7 +4002,7 @@
           ? "MEASURED" : "MODELED";
         if (out.provenance === "MEASURED") {
           out.basis = "interpolated through your force-scale readings at a measured band path";
-        /* EXTRAPOLATED is reported ahead of HELD when a mixed stack manages
+        /* EXTRAPOLATED is reported ahead of BELOW when a mixed stack manages
            both -- one band below its readings and another above. That pairing
            is vanishingly rare and the extrapolation is the consequential half;
            a sentence trying to say both would read worse than either. */
@@ -4011,8 +4012,8 @@
                       "vendor's rated rate (your readings do not reach this stretch)";
         } else if (anyHeld) {
           out.basis = "band path from the footplate and your attachment height, " +
-                      "held at your lowest force-scale reading (this stretch is " +
-                      "below your readings)";
+                      "on a straight line from zero to your lowest force-scale " +
+                      "reading (this stretch is below your readings)";
         /* `gearOK` was part of this condition until 2026-08-27 and should not
            have been. When a plate's own dims stopped claiming to be measured
            (finding 9c corrected the Cyberplate to `verified: false`), the most
@@ -4217,6 +4218,17 @@
       out.basis = "at an assumed strain, adjusted for gear, on a straight line " +
                   "from zero to your lowest force-scale reading (this stretch " +
                   "is below your readings)";
+    } else if (anyMeasured && !allBracketR) {
+      /* Nothing above, nothing below, yet not all bracket: at least one band
+         in the stack has too few readings to use. */
+      out.basis = "at an assumed strain, adjusted for gear, on your force-scale " +
+                  "readings for part of this stack and the vendor's rated range " +
+                  "for the rest";
+    } else if (anyMeasured) {
+      /* Every band brackets, so the gear alone withheld MEASURED. Name it: the
+         rated range had no part in the figure. Same rule as the plate branch. */
+      out.basis = "at an assumed strain, on your force-scale readings, but not " +
+                  "all of this gear's dimensions are measured";
     } else {
       out.basis = "fitted from the vendor's rated range at an assumed strain, adjusted for gear";
     }
