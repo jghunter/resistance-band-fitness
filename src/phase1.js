@@ -767,7 +767,7 @@
        strangers. A device of his that somehow still holds legacy flat keys and
        no profile now lands on the defaults; one visit to TRAINING STYLE puts
        it back, which is the same tap any user makes. */
-    var ownedBands = [];
+    var ownedBands;
     try { ownedBands = JSON.parse(store.getItem(FLAT.myBands) || "[]") || []; }
     catch (e) { ownedBands = []; }
 

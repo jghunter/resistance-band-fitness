@@ -1833,11 +1833,11 @@ export const PROGRAMS = [
 const CUSTOM_PROG_KEY = "rbts_customPrograms";
 export function getCustomPrograms() {
   try { return JSON.parse((typeof localStorage !== "undefined" && localStorage.getItem(CUSTOM_PROG_KEY)) || "[]"); }
-  catch (e) { return []; }
+  catch { return []; }
 }
 export function saveCustomProgram(p) {
   const all = getCustomPrograms(); all.push(p);
-  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(all)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(all)); } catch { /* storage is best effort */ }
   PROGRAMS.push(p); return p;
 }
 /* Wholesale replace, live catalog rebuilt to match -- the import path's
@@ -1848,7 +1848,7 @@ export function saveCustomProgram(p) {
    twice cannot leave two programs sharing an id. Mirrors fitness_app.html. */
 export function setCustomPrograms(arr) {
   const list = Array.isArray(arr) ? arr : [];
-  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(list)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(list)); } catch { /* storage is best effort */ }
   for (let i = PROGRAMS.length - 1; i >= 0; i--)
     if (PROGRAMS[i].custom) PROGRAMS.splice(i, 1);
   list.forEach(p => PROGRAMS.push(p));
@@ -1861,11 +1861,11 @@ export function setCustomPrograms(arr) {
 const CUSTOM_PROG_TOMB_KEY = "rbts_customProgramsTombstones";
 export function getCustomProgramTombstones() {
   try { return JSON.parse((typeof localStorage !== "undefined" && localStorage.getItem(CUSTOM_PROG_TOMB_KEY)) || "{}"); }
-  catch (e) { return {}; }
+  catch { return {}; }
 }
 export function setCustomProgramTombstones(map) {
   const m = (map && typeof map === "object") ? map : {};
-  try { localStorage.setItem(CUSTOM_PROG_TOMB_KEY, JSON.stringify(m)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_PROG_TOMB_KEY, JSON.stringify(m)); } catch { /* storage is best effort */ }
   return m;
 }
 
@@ -1949,7 +1949,7 @@ export function resolveProgIdx(prevPrograms, nextPrograms, prevIdx) {
 }
 export function deleteCustomProgram(id) {
   const kept = getCustomPrograms().filter(p => p.id !== id);
-  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(kept)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_PROG_KEY, JSON.stringify(kept)); } catch { /* storage is best effort */ }
   /* The tombstone is what makes the deletion PROPAGATE -- without it the other
      device still holds the program, the union puts it back, and deleting is an
      operation that silently undoes itself.
@@ -2970,7 +2970,7 @@ function readTrainingStyle() {
          which reads VOLUME_MODEL_DEFAULTS for a HIT profile. */
       rirTarget: (p && typeof p.rirTarget === 'number' && p.rirTarget >= 0) ? p.rirTarget : null,
     }
-  } catch (e) { return { defaultSets: null, volumeModel: 'standard',
+  } catch { return { defaultSets: null, volumeModel: 'standard',
                          oneRmMethod: 'epley', rirTarget: null } }
 }
 export const TRAINING_STYLE = readTrainingStyle()
@@ -3089,7 +3089,7 @@ function readBodyMeasure() {
          RBTS_REPORTS.benchTravelOptions(BODY_MEASURE). */
       benchTravelOptionsIn: benchTravelArr(p.benchTravelOptionsIn),
     }
-  } catch (e) { return empty }
+  } catch { return empty }
 }
 export const BODY_MEASURE = readBodyMeasure()
 

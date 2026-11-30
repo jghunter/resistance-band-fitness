@@ -4,16 +4,16 @@ import { collection, doc, setDoc, deleteDoc, getDoc, getDocs, query, orderBy } f
 import { db, auth, googleProvider } from './firebase'
 import {
   C, EXERCISE_NAMES, TECHNIQUES, VIDEOS, PROGRAMS,
-  SESSION_FOCUS, getSessionFocus, dayName, dayShort, SLOT_LABELS, exGroup, ALL_GROUPS,
+  getSessionFocus, dayName, dayShort, SLOT_LABELS, exGroup, ALL_GROUPS,
   exClass, EX_CLASS_RANK, GROUP_META, registerCustomEx, unregisterCustomEx,
   BANDS, COLOR_HEX, BAND_BRANDS, GEAR,
   GEAR_TYPES, GEAR_TYPE_LABELS, GEAR_TYPE_CAP, gearTypeCap, inferGearType,
   calcToday, PROG_REPS,
   getTechMap, getWeekTechniques,
-  progSplitDays, progLengthWeeks, progDeloadWeek, progWorkWeeks, progBlockWorkouts,
-  sessionForIdx, weekForIdx, wpw,
+  progSplitDays, progLengthWeeks, progBlockWorkouts,
+  sessionForIdx, weekForIdx,
   SCHED_PRESETS, WEEKDAY_ABBR, schedKeyForDays, schedLabel,
-  SCHED_CYCLE_PRESETS, schedIsCycle, cyclePatternOf,
+  SCHED_CYCLE_PRESETS, cyclePatternOf,
   isDeloadWeek, isDeloadWorkout, isDeloadSession, deloadProtocolText,
   saveCustomProgram, deleteCustomProgram, getCustomPrograms, mergeCustomPrograms,
   setCustomPrograms, getCustomProgramTombstones, setCustomProgramTombstones,
@@ -63,7 +63,7 @@ const apk = (base) => (RBTS_PHASE1 ? RBTS_PHASE1.profileKey(base, RBTS_AP) : ('r
 function lsGet(key, def) {
   try { const s = localStorage.getItem(key); return s !== null ? JSON.parse(s) : def } catch { return def }
 }
-function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)) } catch {} }
+function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)) } catch { /* storage is best effort */ } }
 function getLocalSettings() {
   return {
     startDate: lsGet(apk('startDate'), '2026-06-01'),
@@ -896,20 +896,6 @@ function cleanExercises(ex) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// localStorage hook (for settings only)
-// ─────────────────────────────────────────────────────────────────────────────
-function useLS(key, def) {
-  const [val, setVal] = useState(() => {
-    try { const s = localStorage.getItem(key); return s !== null ? JSON.parse(s) : def }
-    catch { return def }
-  })
-  useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(val)) } catch {}
-  }, [key, val])
-  return [val, setVal]
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // FIRESTORE LOG HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 async function loadLogFromFirestore(uid) {
@@ -1187,12 +1173,12 @@ function withGearTypes(items) {
   })
 }
 function getLocalGear() {
-  try { const raw = localStorage.getItem(GEAR_KEY); if (raw) return JSON.parse(raw) } catch {}
+  try { const raw = localStorage.getItem(GEAR_KEY); if (raw) return JSON.parse(raw) } catch { /* storage is best effort */ }
   return []   // no stored gear yet → start empty (do NOT seed Greg's GEAR_SEED)
 }
-function saveLocalGear(items) { try { localStorage.setItem(GEAR_KEY, JSON.stringify(items)) } catch {} }
+function saveLocalGear(items) { try { localStorage.setItem(GEAR_KEY, JSON.stringify(items)) } catch { /* storage is best effort */ } }
 function getLocalMyBands() { try { return JSON.parse(localStorage.getItem('rbts_myBands') || '[]') } catch { return [] } }
-function saveLocalMyBands(ids) { try { localStorage.setItem('rbts_myBands', JSON.stringify(ids)) } catch {} }
+function saveLocalMyBands(ids) { try { localStorage.setItem('rbts_myBands', JSON.stringify(ids)) } catch { /* storage is best effort */ } }
 
 /* Band geometry (rest length + Tension Master readings) and bodyweight.
    Kept in their own keys rather than inside BANDS, which is the synced source
@@ -1235,7 +1221,7 @@ function localCustomProgramsUpdatedAt() {
   try { return Number(localStorage.getItem(CUSTOM_PROG_TS_KEY) || 0) } catch { return 0 }
 }
 function stampCustomPrograms(ts) {
-  try { localStorage.setItem(CUSTOM_PROG_TS_KEY, String(ts)) } catch {}
+  try { localStorage.setItem(CUSTOM_PROG_TS_KEY, String(ts)) } catch { /* storage is best effort */ }
 }
 /* Local edit -> stamp -> push, BEST EFFORT. Offline, the localStorage write
    and the stamp have already happened by the time this runs, and the push is
@@ -1266,10 +1252,10 @@ function localProfilesUpdatedAt() { try { return Number(localStorage.getItem(PRO
 function saveLocalProfiles(list, uid) {
   try { localStorage.setItem('rbts_profiles', JSON.stringify(list)) } catch { return false }
   const ts = Date.now()
-  try { localStorage.setItem(PROFILES_TS_KEY, String(ts)) } catch {}
+  try { localStorage.setItem(PROFILES_TS_KEY, String(ts)) } catch { /* storage is best effort */ }
   /* Only when signed in. An offline edit leaves the uid as it was, which is
      correct: an unowned copy still pushes on first sign-in. */
-  if (uid) { try { localStorage.setItem(PROFILES_UID_KEY, uid) } catch {} }
+  if (uid) { try { localStorage.setItem(PROFILES_UID_KEY, uid) } catch { /* storage is best effort */ } }
   if (uid) saveProfileToFirestore(uid, { data: list, updatedAt: ts }).catch(e => console.error('Save profile failed:', e))
   return true
 }
@@ -1313,9 +1299,9 @@ function localBandGeomUpdatedAt() { try { return Number(localStorage.getItem(BAN
 function saveLocalBandGeom(g, uid) {
   try { localStorage.setItem(BAND_GEOM_KEY, JSON.stringify(g)) } catch { return false }
   const ts = Date.now()
-  try { localStorage.setItem(BAND_GEOM_TS_KEY, String(ts)) } catch {}
+  try { localStorage.setItem(BAND_GEOM_TS_KEY, String(ts)) } catch { /* storage is best effort */ }
   /* Only when signed in -- see saveLocalProfiles. */
-  if (uid) { try { localStorage.setItem(BAND_GEOM_UID_KEY, uid) } catch {} }
+  if (uid) { try { localStorage.setItem(BAND_GEOM_UID_KEY, uid) } catch { /* storage is best effort */ } }
   if (uid) saveBandGeomToFirestore(uid, { data: g, updatedAt: ts }).catch(e => console.error('Save band calibration failed:', e))
   return true
 }
@@ -1339,9 +1325,9 @@ function saveLocalBodyweight(a) { try { localStorage.setItem(BW_KEY, JSON.string
 const CUSTOM_EX_KEY    = 'rbts_customExercises'
 const CUSTOM_EX_TS_KEY = 'rbts_customExercisesUpdatedAt'
 function getLocalCustomEx() { try { return JSON.parse(localStorage.getItem(CUSTOM_EX_KEY) || '[]') } catch { return [] } }
-function saveLocalCustomEx(list) { try { localStorage.setItem(CUSTOM_EX_KEY, JSON.stringify(list)) } catch {} }
+function saveLocalCustomEx(list) { try { localStorage.setItem(CUSTOM_EX_KEY, JSON.stringify(list)) } catch { /* storage is best effort */ } }
 function getLocalCustomExTs() { try { return JSON.parse(localStorage.getItem(CUSTOM_EX_TS_KEY) || '0') } catch { return 0 } }
-function saveLocalCustomExTs(ts) { try { localStorage.setItem(CUSTOM_EX_TS_KEY, JSON.stringify(ts)) } catch {} }
+function saveLocalCustomExTs(ts) { try { localStorage.setItem(CUSTOM_EX_TS_KEY, JSON.stringify(ts)) } catch { /* storage is best effort */ } }
 function nextCustomExId(list) { let max = 999; list.forEach(e => { if (e.id > max) max = e.id }); return max + 1 }
 // Swap the registered set from `prev` to `next`: unregister removed ids, then
 // (re)register everything in next.
@@ -1573,7 +1559,7 @@ function getLocalMyDumbbells() {
 let _myDumbbells = getLocalMyDumbbells()
 function myDumbbellsNow() { return _myDumbbells }
 function saveLocalMyDumbbells(list) {
-  try { localStorage.setItem(MYDB_KEY, JSON.stringify(list || [])) } catch {}
+  try { localStorage.setItem(MYDB_KEY, JSON.stringify(list || [])) } catch { /* storage is best effort */ }
   _myDumbbells = getLocalMyDumbbells()
 }
 
@@ -2094,6 +2080,7 @@ function GearPicker({ inv, selected, onChange, bands, doubled, oneSided, attachH
           ? RBTS_REPORTS.plateGripDefaultFor(exId, BODY_MEASURE, sel, gearOf) : null)
     if (h == null) return                      // not measured: stay blank, say so
     setH(h)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- selKey stands for the gear; see above
   }, [selKey, attachHeightIn, opening])
 
   /* Seeds an EMPTY field only, so a re-render can never undo a choice the
@@ -2955,10 +2942,7 @@ function PartnerPicker({ exId, set, ids, onChange }) {
   )
 }
 
-function LoggedExCard({ id, role, techKey, sessionIds, sets, onSetsChange, prevSets, progFlag, progSides, gearInv, gear, onGearChange, attachHeightIn, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, loadStamp, entryDate, scheduledId, substituteCtx, onSubstitute }) {
-  scheduledId = scheduledId || null
-  substituteCtx = substituteCtx || null
-  onSubstitute = onSubstitute || null
+function LoggedExCard({ id, role, techKey, sessionIds, sets, onSetsChange, prevSets, progFlag, progSides, gearInv, gear, onGearChange, attachHeightIn, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, loadStamp, entryDate, scheduledId = null, substituteCtx = null, onSubstitute = null }) {
   const [showPick, setShowPick] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const name  = EXERCISE_NAMES[id] || `Exercise #${id}`
@@ -3599,11 +3583,11 @@ function LoggedExCard({ id, role, techKey, sessionIds, sets, onSetsChange, prevS
 // ─────────────────────────────────────────────────────────────────────────────
 // LOGGED SESSION VIEW
 // ─────────────────────────────────────────────────────────────────────────────
-function LoggedSessionView({ prog, sKey, week, exercises, onExercisesChange, todayDate, log, focusLabel, gearInv, gear, onGearChange, attach, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, subs, onSubsChange }) {
+function LoggedSessionView({ prog, sKey, week, exercises, onExercisesChange, todayDate, log, focusLabel, gearInv, gear, onGearChange, attach, onAttachChange, opening, onOpeningChange, bandPath, onBandPathChange, pressSetup, onPressSetupChange, pressTravel, onPressTravelChange, benchRung, onBenchRungChange, subs: subsProp, onSubsChange: onSubsChangeProp }) {
   /* Defaulted in the body, not the signature: several parity assertions match
      these signatures with [^}]*, which a `= {}` default silently breaks. */
-  subs = subs || {}
-  onSubsChange = onSubsChange || function(){}
+  const subs = subsProp || {}
+  const onSubsChange = onSubsChangeProp || function(){}
   const session  = getSessionEx(prog, sKey)   // P3: native or derived
   const focus    = getSessionFocus(prog, sKey)
   const isDeload = isDeloadSession(prog, week, sKey)
@@ -4255,6 +4239,7 @@ function AnalyzeTab({ log, gearInv, myBands, settings }) {
       return RBTS_REPORTS.analyze(
         makeReportCtx({ log, gear: gearInv, myBands }), { window: winKey, prog })
     } catch (e) { return { error: e.message } }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- prog is derived from settings
   }, [winKey, log, gearInv, myBands, settings])
 
   if (res.error) return (
@@ -4843,6 +4828,18 @@ function StrengthTab({ user, log, gearInv, myBands, settings }) {
      so without this they would be recomputed on every render of this tab,
      for a panel nobody has opened. */
   const [rmOpen, setRmOpen] = useState(false)
+  /* ONLY WHILE THE 1RM PANEL IS OPEN. `tsTick` is in the dependency list
+     because the fit marks which method is CURRENT, and that changes the
+     moment one of those buttons is pressed.
+     ABOVE THE EMPTY-LOG RETURN, because a hook must run on every render. The
+     log arrives late from the cloud, so this tab can go from empty to full
+     while it is open. Below the return, that change made React throw. */
+  const rmFit = useMemo(
+    () => (rmOpen && log && log.length
+      ? RBTS_REPORTS.oneRmMethodFit(makeReportCtx({ log, gear: gearInv, myBands }))
+      : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tsTick: see above
+    [rmOpen, log, gearInv, myBands, tsTick])
   const data = (log || []).slice().sort((a,b) => a.date.localeCompare(b.date))
 
   if (data.length === 0) {
@@ -4921,12 +4918,6 @@ function StrengthTab({ user, log, gearInv, myBands, settings }) {
 
      See rbts_reports.js exerciseProgressionRows and test_strength_rows.cjs. */
   const exRows = RBTS_REPORTS.exerciseProgressionRows(rmCtx, W, { carryIn: true })
-  /* ONLY WHILE THE 1RM PANEL IS OPEN. `tsTick` is in the dependency list
-     because the fit marks which method is CURRENT, and that changes the
-     moment one of those buttons is pressed. Mirrors fitness_app.html. */
-  const rmFit = useMemo(
-    () => (rmOpen ? RBTS_REPORTS.oneRmMethodFit(rmCtx) : null),
-    [rmOpen, log, gearInv, myBands, tsTick])
 
   const series = winEntries.map(e => ({ date:e.date, sets:entryStats(e).sets }))
   /* THE NOTES IN THIS WINDOW. Session-level prose is what makes a volume
@@ -5456,6 +5447,8 @@ function StrengthTab({ user, log, gearInv, myBands, settings }) {
 // Saves to rbts_customPrograms (merged into PROGRAMS at load). v1 puts every
 // picked exercise into that day's accessories; technique editor is omitted.
 // ─────────────────────────────────────────────────────────────────────────────
+function newProgramId() { return 'c' + Date.now() }
+
 function ProgramBuilder({ onSaved, onCancel }) {
   const SP = RBTS_PHASE1?.SPLITS || {}
   const splitIds = Object.keys(SP)
@@ -5524,7 +5517,7 @@ function ProgramBuilder({ onSaved, onCancel }) {
       if (list.length) techniques['week'+wk] = list
     })
     return {
-      id: 'c' + Date.now(), custom: true,
+      id: newProgramId(), custom: true,
       name: name.trim() || ('Custom ' + ((SP[splitId] && SP[splitId].label) || splitId)),
       splitId, lengthWeeks: lenN,
       deloadPolicy: { every: evN, style, scope },
@@ -6069,7 +6062,9 @@ function LibraryTab({ customEx, onAddEx, onEditEx, onDeleteEx }) {
     Object.entries(EXERCISE_NAMES).map(([id,name]) => ({
       id:Number(id), name, group:exGroup(Number(id)), url:VIDEOS[Number(id)]??null,
       custom:Number(id)>=1000,
-    })).sort((a,b)=>a.id-b.id), [customEx])
+    })).sort((a,b)=>a.id-b.id),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- customEx marks a change to EXERCISE_NAMES
+  [customEx])
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
@@ -6241,6 +6236,7 @@ function TodayTab({ user, log, onSaveEntry, settings, onChangeSettings, gearInv 
   const [cadBuf, setCadBuf] = useState({})
   const [tulBuf, setTulBuf] = useState({})
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- calcToday reads the split from storage
   const info       = useMemo(() => calcToday(startDate, sched, Number(pi)), [startDate, sched, pi, splitSel])
   const todayISO   = localISO()
   const todayStr   = new Date().toLocaleDateString('en-US',
@@ -6266,6 +6262,7 @@ function TodayTab({ user, log, onSaveEntry, settings, onChangeSettings, gearInv 
   useEffect(() => {
     if (info.isWk) {
       const existing = log.find(e => e.date === todayISO && e.session === info.session)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- seeds the form from the saved entry
       setExLogs(existing?.exercises ?? {})
       setGearLogs(existing?.gear ?? {})
       /* Restore the belt attachment heights too, or reopening today's saved
@@ -6320,6 +6317,7 @@ function TodayTab({ user, log, onSaveEntry, settings, onChangeSettings, gearInv 
          app's three-way seed (draft, then entry, then empty) does not apply. */
       setNotes(existing?.notes ?? '')
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a re-seed on any other change would discard typed sets
   }, [info.session, todayISO, log])
 
   function handleSave() {
@@ -7816,7 +7814,7 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
         const state = JSON.parse(ev.target.result)
         const fileOwner = (state && typeof state.rbts_owner === 'string') ? state.rbts_owner : ''
         let myOwner = ''
-        try { myOwner = localStorage.getItem('rbts_owner') || '' } catch {}
+        try { myOwner = localStorage.getItem('rbts_owner') || '' } catch { /* storage is best effort */ }
         const verdict = RBTS_REPORTS.ownerMatches(fileOwner, myOwner)
         if (verdict === 'mismatch') {
           alert('This backup belongs to ' + fileOwner.toUpperCase() + '.\n' +
@@ -7963,7 +7961,7 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
           /* schedLabel parses the token, so a hand-edited or future token must
              not take the whole merge down with it -- the raw token is a worse
              label but an honest one. */
-          const schedName = v => { try { return schedLabel(v) } catch (err) { return v } }
+          const schedName = v => { try { return schedLabel(v) } catch { return v } }
           const progName = i => (PROGRAMS && PROGRAMS[i])
             ? `P${i + 1} ${PROGRAMS[i].name}`
             : `P${i + 1} (not loaded on this device yet -- reload after the merge)`
@@ -8558,6 +8556,7 @@ function BandCalibration({ myBands, user }) {
      rather than the values it happened to mount with. The data itself is
      safe without this (the setters read fresh); this is so the numbers on
      screen are the numbers in storage. */
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is the source; see above
   useEffect(() => { setGeom(getLocalBandGeom()) }, [uid])
 
   return (
@@ -9028,6 +9027,7 @@ export default function App() {
   useEffect(() => { logRef.current = log }, [log])
   const [gear, setGear]               = useState([])
   const [myBands, setMyBands]         = useState([])
+  // eslint-disable-next-line react-hooks/globals -- children read it through rackOpts in this same render
   _ownedBands = myBands
   const [settings, setSettings]       = useState(() => getLocalSettings())
   const [customEx, setCustomEx]       = useState(() => getLocalCustomEx())
@@ -9245,10 +9245,10 @@ export default function App() {
           if (decision.action === 'adopt-remote') {
             localStorage.setItem(BAND_GEOM_KEY, JSON.stringify(decision.data))
             localStorage.setItem(BAND_GEOM_TS_KEY, String(decision.updatedAt))
-            try { localStorage.setItem(BAND_GEOM_UID_KEY, u.uid) } catch {}
+            try { localStorage.setItem(BAND_GEOM_UID_KEY, u.uid) } catch { /* storage is best effort */ }
           } else if (decision.action === 'push-local') {
             localStorage.setItem(BAND_GEOM_TS_KEY, String(decision.updatedAt))
-            try { localStorage.setItem(BAND_GEOM_UID_KEY, u.uid) } catch {}
+            try { localStorage.setItem(BAND_GEOM_UID_KEY, u.uid) } catch { /* storage is best effort */ }
             await saveBandGeomToFirestore(u.uid, { data: decision.data, updatedAt: decision.updatedAt })
           } else if (decision.action === 'clear-local') {
             /* Someone else's calibration, and no cloud copy to replace it with.
@@ -9258,7 +9258,7 @@ export default function App() {
               localStorage.removeItem(BAND_GEOM_KEY)
               localStorage.removeItem(BAND_GEOM_TS_KEY)
               localStorage.removeItem(BAND_GEOM_UID_KEY)
-            } catch {}
+            } catch { /* storage is best effort */ }
           }
         } catch (e) { console.error('Band calibration sync failed:', e) }
         /* Profile (RIR target, set seeding, volume model): the same
@@ -9289,7 +9289,7 @@ export default function App() {
           if (decision.action === 'adopt-remote') {
             localStorage.setItem('rbts_profiles', JSON.stringify(decision.data))
             localStorage.setItem(PROFILES_TS_KEY, String(decision.updatedAt))
-            try { localStorage.setItem(PROFILES_UID_KEY, u.uid) } catch {}
+            try { localStorage.setItem(PROFILES_UID_KEY, u.uid) } catch { /* storage is best effort */ }
             /* Finding 10: the holders are read once at module load, so without
                this the session keeps the OLD rirTarget, defaultSets and volume
                model -- for the workout about to be logged, and rirTarget feeds
@@ -9297,14 +9297,14 @@ export default function App() {
             refreshProfileHolders()
           } else if (decision.action === 'push-local') {
             localStorage.setItem(PROFILES_TS_KEY, String(decision.updatedAt))
-            try { localStorage.setItem(PROFILES_UID_KEY, u.uid) } catch {}
+            try { localStorage.setItem(PROFILES_UID_KEY, u.uid) } catch { /* storage is best effort */ }
             await saveProfileToFirestore(u.uid, { data: decision.data, updatedAt: decision.updatedAt })
           } else if (decision.action === 'clear-local') {
             try {
               localStorage.removeItem('rbts_profiles')
               localStorage.removeItem(PROFILES_TS_KEY)
               localStorage.removeItem(PROFILES_UID_KEY)
-            } catch {}
+            } catch { /* storage is best effort */ }
             refreshProfileHolders()
           }
         } catch (e) { console.error('Profile sync failed:', e) }
@@ -9383,7 +9383,7 @@ export default function App() {
       const idx   = local.findIndex(e=>e.date===entry.date&&e.session===entry.session)
       if (idx>=0) local[idx]=entry; else local.push(entry)
       localStorage.setItem('rbts_log', JSON.stringify(local))
-    } catch {}
+    } catch { /* storage is best effort */ }
     if (user) {
       try { await saveEntryToFirestore(user.uid, entry) }
       catch (e) { logCloudWriteFailure('save', entry.date, e) }
@@ -9439,7 +9439,7 @@ export default function App() {
       localStorage.setItem('rbts_log', JSON.stringify(r.merged))
       result = { added: r.added, replaced: r.replaced, kept: r.kept }
       stored = true
-    } catch {}
+    } catch { /* storage is best effort */ }
     let synced = false
     if (user && write) {
       try {
@@ -9461,7 +9461,7 @@ export default function App() {
         const local = JSON.parse(localStorage.getItem('rbts_log')||'[]')
         localStorage.setItem('rbts_log', JSON.stringify(
           local.filter(e => !(e.date===entry.date && e.session===entry.session))))
-      } catch {}
+      } catch { /* storage is best effort */ }
     }
   }, [user])
 

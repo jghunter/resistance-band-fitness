@@ -18,4 +18,10 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // Generated from plain ES5 sources. ES5 has no `catch` without a binding,
+    // so an unused catch parameter cannot be removed there.
+    files: ['src/reports.js', 'src/phase1.js'],
+    rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }] },
+  },
 ])

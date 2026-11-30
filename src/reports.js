@@ -4207,6 +4207,16 @@
                      what the fold did rather than repeating the fact. */
                   (o.doubled ? "; a folded band is pulled to twice the strain" : "") +
                   ")";
+    } else if (anyHeldR) {
+      /* BELOW the readings (2026-11-30). anyHeldR was set here and never read,
+         so this case printed the "fitted from the vendor's rated range" label
+         below over a figure the vendor's range had no part in: since 2026-11-10
+         bandForceAt runs a straight line from the origin to the lowest reading.
+         Not "held" either -- that was the rule before. EXTRAPOLATED wins a
+         mixed stack, as in the plate branch. */
+      out.basis = "at an assumed strain, adjusted for gear, on a straight line " +
+                  "from zero to your lowest force-scale reading (this stretch " +
+                  "is below your readings)";
     } else {
       out.basis = "fitted from the vendor's rated range at an assumed strain, adjusted for gear";
     }
@@ -8609,7 +8619,7 @@
 
     entries.forEach(function (e, ei) {
       var prog = ctx.progOf ? ctx.progOf(e.programId) : null;
-      var dayName = "";
+      var dayName;
       try {
         dayName = new Date(e.date + "T12:00:00")
           .toLocaleDateString("en-US", { weekday: "long" });
@@ -8710,7 +8720,7 @@
     var asOf = (opts && opts.asOf) || localISO();
     var key = String((opts && opts.window) || "30");
     var all = sortedLog(ctx.log);
-    var from, to = asOf, spanDays = null, entries, prevEntries = null;
+    var from, to = asOf, spanDays, entries, prevEntries = null;
     if (key === "all") {
       from = all.length ? all[0].date : asOf;
       entries = all.slice();
@@ -9578,7 +9588,7 @@
     }
     return Object.keys(per).map(function (exId) {
       var arr = per[exId];
-      var first = arr[0], last = arr[arr.length - 1];
+      var last = arr[arr.length - 1];
       /* The PRICED subset. Order is preserved from `arr`, which sortedLog
          already put oldest-first, so priced[0] and priced[last] are the first
          and last sessions in this window that carry a load figure. */
@@ -10486,8 +10496,6 @@
            not refuse it. */
         var lo = (ctx && ctx.tulTargetSec && finiteNonNegNum(ctx.tulTargetSec.lo))
           ? ctx.tulTargetSec.lo : null;
-        var hi = (ctx && ctx.tulTargetSec && finiteNonNegNum(ctx.tulTargetSec.hi))
-          ? ctx.tulTargetSec.hi : null;
         /* THE CEILING, NOT hi (SPEC_tul_ceiling.md, 2026-11-10). hi stays
            the floor READY reaches; a set that lands between hi and the cap
            is in the band the two rules used to make impossible. No cap set
