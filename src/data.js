@@ -2373,6 +2373,15 @@ export const BANDS = [
   {id:"b129",brand:"Dingzhou Baiyun",color:"Black",    model:"",         lengthIn:41,res:"25-65"},
   {id:"b130",brand:"Dingzhou Baiyun",color:"Purple",   model:"",         lengthIn:41,res:"35-85"},
   {id:"b131",brand:"Dingzhou Baiyun",color:"Green",    model:"",         lengthIn:41,res:"55-125"},
+
+  // Sunpow -- 41" pull-up / powerlifting loop set (5 bands), added 2026-12-02.
+  // Ranges and sizes are from the vendor packaging spec sheet: 2080mm loop circumference
+  // (81.9in) = 41" flat. All 4.5mm thick; widths Green 8mm, Blue 13, Orange 23, Red 33, Purple 44.
+  {id:"b149",brand:"Sunpow",       color:"Green",     model:"",         lengthIn:41,res:"5-30"},
+  {id:"b150",brand:"Sunpow",       color:"Blue",      model:"",         lengthIn:41,res:"15-50"},
+  {id:"b151",brand:"Sunpow",       color:"Orange",    model:"",         lengthIn:41,res:"25-75"},
+  {id:"b152",brand:"Sunpow",       color:"Red",       model:"",         lengthIn:41,res:"35-95"},
+  {id:"b153",brand:"Sunpow",       color:"Purple",    model:"",         lengthIn:41,res:"50-145"},
 ];
 
 export const COLOR_HEX = {
@@ -2387,7 +2396,7 @@ export const COLOR_HEX = {
   "Medium":"#eab308","Heavy":"#f97316","Extra Heavy":"#dc2626","X-Heavy":"#991b1b",
 };
 
-export const BAND_BRANDS = ["All","Serious Steel","Harambe","X3","Clench","Quantum","HeavyDutyBar","Undersun","Tribe","Dingzhou Baiyun"];
+export const BAND_BRANDS = ["All","Serious Steel","Harambe","X3","Clench","Quantum","HeavyDutyBar","Undersun","Tribe","Dingzhou Baiyun","Sunpow"];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GEAR INVENTORY
