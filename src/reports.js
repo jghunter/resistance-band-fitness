@@ -7066,6 +7066,11 @@
       date: e.date,
       sets: e.exercises[key] || [],
       gear: (e.gear && e.gear[key]) || [],
+      /* The WHOLE benchRung map, keyed like every other per-exercise map:
+         buildSetupDoc reads lu.benchRung[id]. Until 2026-12-09 this field
+         was missing, so every bench lift's setup sheet said "BENCH RUNG NOT
+         RECORDED LAST TIME" even when a rung was saved. */
+      benchRung: e.benchRung || {},
       isDeload: deloadOf ? !!deloadOf(e) : false,
     };
   }
