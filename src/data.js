@@ -329,7 +329,7 @@ export const VIDEOS = {
   72: {url:"https://www.youtube.com/watch?v=R4cYlVkcp7w", start:212, end:229},
   73:"https://www.youtube.com/shorts/x2h7QqBYg1U",
   74:{url:"https://www.youtube.com/watch?v=P5TITAsXOKE"},
-  75:"https://www.youtube.com/watch?v=6ffBlaBBWmA",
+  75:{url:"https://www.instagram.com/reels/Ded7BmNJfxJ/"},
   76:"https://www.youtube.com/watch?v=6ffBlaBBWmA",
   77:"https://www.youtube.com/watch?v=kPugGvTvl1A",
   78:"https://www.youtube.com/watch?v=91uayvdKAQY",
