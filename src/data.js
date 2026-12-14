@@ -77,7 +77,7 @@ export const EXERCISE_NAMES = {
   144:"Triceps Pushdown", 145:"Overhead Triceps Extension",
   146:"Single-Arm Overhead Extension", 147:"Triceps Kickback",
   148:"Band Skull Crusher", 149:"Close-Grip Band Press (Triceps)",
-  150:"Band Dip", 151:"Reverse-Grip Pushdown", 152:"Single-Arm Pushdown",
+  150:"Assisted Band Dip", 151:"Reverse-Grip Pushdown", 152:"Single-Arm Pushdown",
   153:"Diamond Push-Up with Band", 154:"Cross-Body Triceps Extension",
   155:"Tate Press with Band", 156:"JM Press with Band",
   157:"Wrist Curl", 158:"Reverse Wrist Curl", 159:"Radial Deviation",
@@ -1815,7 +1815,7 @@ export const PROGRAMS = [
       // 1 Front Pulldown, 2 Shoulder Press, 3 Back Fly, 4 Chest Fly,
       // 5 Hammer Curl, 6 Seated Dip (Triceps Emphasis), 7 Wrist Extension,
       // 8 Wrist Curl.
-      // 150 Band Dip (TRICEPS) here against 17 Banded Dip (CHEST) in P37 --
+      // 150 Assisted Band Dip (TRICEPS) here against 17 Banded Dip (CHEST) in P37 --
       // Baye's two different names for the movement, and Greg's call.
       upperB: { primary: { backComp:225, shoulderComp:43 },
                 accessories: { backIso:39, chestIso:9, biIso:131, triComp:150, forearmIso:158, forearmIso2:157 } },
