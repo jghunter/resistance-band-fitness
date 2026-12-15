@@ -4071,7 +4071,7 @@
     var unsetAdj = gearAdjustableUnset(gearIds, ctx.gearOf, o.opening);
     if (unsetAdj) {
       out.basis = "adjustable gear with no opening set: " +
-                  ((unsetAdj.brand ? unsetAdj.brand + " " : "") + (unsetAdj.name || "item"));
+                  gearItemName(unsetAdj);
       return out;
     }
     var delta = gearPathDelta(gearIds, ctx.gearOf, o.opening);
@@ -5473,7 +5473,7 @@
     if (adjBad) {
       out.mode = "incomparable"; out.deltaIn = null; out.direction = "unknown";
       out.reason = "no opening is set for the " +
-                   ((adjBad.brand ? adjBad.brand + " " : "") + (adjBad.name || "item")) +
+                   gearItemName(adjBad) +
                    ", so its inline length is unknown";
       return out;
     }
@@ -8052,6 +8052,40 @@
     return "BENCH RUNG " + r + (r === 1 ? " (FLAT)" : "");
   }
 
+  /* "Unknown Brand" is a placeholder the ADD GEAR form needs (it asks for a
+     brand), not something to read back. Wherever gear is LISTED, PICKED or
+     SHOWN, an item with a placeholder brand reads as its name alone ("Yoga
+     Mat", never "Unknown Brand Yoga Mat") and sorts by that name. Gear with
+     a real brand keeps it. Case-blind and whitespace-blind, so a typed
+     "unknown  brand" matches too. (2026-12-15) */
+  var GEAR_PLACEHOLDER_BRANDS = ["", "unknown", "unknown brand", "no brand", "unbranded", "n/a"];
+  function gearBrandShown(brand) {
+    var b = String(brand == null ? "" : brand).trim().toLowerCase().replace(/\s+/g, " ");
+    return GEAR_PLACEHOLDER_BRANDS.indexOf(b) < 0;
+  }
+  /* One item's display name: "Clench Carbon Pro Bar", or "Yoga Mat". */
+  function gearItemName(g) {
+    if (!g) return "";
+    var name = String(g.name == null ? "" : g.name).trim();
+    if (!gearBrandShown(g.brand)) return name || "item";
+    return String(g.brand).trim() + (name ? " " + name : "");
+  }
+  /* Sort key, case-blind: a branded item sorts by brand then name, an item
+     with a placeholder brand sorts by its name, so "Barbell Pad" lands under
+     B among the brands rather than in an "Unknown Brand" block. */
+  function gearSortKey(g) {
+    if (!g) return ["", ""];
+    var name = String(g.name == null ? "" : g.name).trim().toLowerCase();
+    return gearBrandShown(g.brand) ? [String(g.brand).trim().toLowerCase(), name] : [name, ""];
+  }
+  function gearCompare(a, b) {
+    var A = gearSortKey(a), B = gearSortKey(b);
+    for (var i = 0; i < 2; i++) {
+      if (A[i] !== B[i]) return A[i] < B[i] ? -1 : 1;
+    }
+    return 0;
+  }
+
   function gearLabel(gearIds, gearOf) {
     var counts = {}, order = [];
     (gearIds || []).forEach(function (id) {
@@ -8060,7 +8094,7 @@
     });
     return order.map(function (id) {
       var g = gearOf(id);
-      var nm = g ? (g.brand + " " + g.name) : String(id);
+      var nm = g ? gearItemName(g) : String(id);
       return nm + (counts[id] > 1 ? " x" + counts[id] : "");
     }).join(", ");
   }
@@ -8126,12 +8160,14 @@
       return A.label < B.label ? -1 : (A.label > B.label ? 1 : 0);
     });
   }
-  /* Gear: brand A-Z, then item name A-Z, both case-blind. Unknown ids LAST. */
+  /* Gear: brand A-Z, then item name A-Z, both case-blind; an item with a
+     placeholder brand sorts by its name (gearSortKey). Unknown ids LAST. */
   function sortPullGear(list, gearOf) {
     function key(x) {
       var g = gearOf ? gearOf(x.id) : null;
-      return g ? [0, String(g.brand || "").toLowerCase(), String(g.name || "").toLowerCase()]
-               : [1, "", String(x.id)];
+      if (!g) return [1, "", String(x.id)];
+      var k = gearSortKey(g);
+      return [0, k[0], k[1]];
     }
     return (list || []).sort(function (a, b) {
       var A = key(a), B = key(b);
@@ -8355,7 +8391,7 @@
       if (pl.gear.length) {
         pullRows.push({ label: prefix + "GEAR", value: pl.gear.map(function (x) {
           var g = ctx.gearOf(x.id);
-          return (g ? g.brand + " " + g.name : x.id) + (x.count > 1 ? " x" + x.count : "");
+          return (g ? gearItemName(g) : x.id) + (x.count > 1 ? " x" + x.count : "");
         }).join(" | ") });
       }
       /* THE IRON TO SET OUT, heaviest first. Written as "2 x 40 lb" -- the
@@ -12826,6 +12862,10 @@
     bandStackLabel: bandStackLabel,
     bandCatalogLabel: bandCatalogLabel,
     gearLabel: gearLabel,
+    gearBrandShown: gearBrandShown,
+    gearItemName: gearItemName,
+    gearSortKey: gearSortKey,
+    gearCompare: gearCompare,
     repsLabel: repsLabel,
     pullList: pullList,
     sortPullBands: sortPullBands,

@@ -2130,8 +2130,8 @@ function GearPicker({ inv, selected, onChange, bands, doubled, oneSided, attachH
     // brand, so items are findable in the long scrolling list.
     const ta = GEAR_TYPES.indexOf(a.type || 'other'), tb = GEAR_TYPES.indexOf(b.type || 'other')
     if (ta !== tb) return ta - tb
-    const ba = (a.brand || '') + ' ' + (a.name || ''), bb = (b.brand || '') + ' ' + (b.name || '')
-    return ba < bb ? -1 : ba > bb ? 1 : 0
+    // "Unknown Brand" items sort by their own name (gearCompare).
+    return RBTS_REPORTS.gearCompare(a, b)
   })
 
   return (
@@ -2147,7 +2147,7 @@ function GearPicker({ inv, selected, onChange, bands, doubled, oneSided, attachH
               display:'flex',alignItems:'center',gap:4,
             }}>
               <span style={{color:C.dimGray}}>{GEAR_TYPE_LABELS[g.type||'other']}</span>
-              {g.brand} {g.name}
+              {RBTS_REPORTS.gearItemName(g)}
               <span onClick={()=>removeId(id)}
                 style={{cursor:'pointer',color:C.dimGray,fontSize:14,lineHeight:1,padding:'4px 6px',margin:'-4px -4px -4px 0'}}>✕</span>
             </span>
@@ -2694,7 +2694,7 @@ function GearPicker({ inv, selected, onChange, bands, doubled, oneSided, attachH
                   border:`1px solid ${isSel ? C.accent : 'transparent'}`,
                 }}>
                 <span style={pill(C.dimGray)}>{GEAR_TYPE_LABELS[t]}</span>
-                <span style={{fontFamily:'monospace',fontSize:11,color:C.text,flex:1}}>{g.brand} {g.name}</span>
+                <span style={{fontFamily:'monospace',fontSize:11,color:C.text,flex:1}}>{RBTS_REPORTS.gearItemName(g)}</span>
                 {g.status==='inbound' && <span style={pill(C.amber)}>inbound</span>}
                 {isSel && <span style={{background:C.accent,color:'#000',borderRadius:10,padding:'1px 6px',fontSize:9,fontWeight:'bold'}}>✓</span>}
               </div>
@@ -8260,7 +8260,7 @@ function HistoryTab({ log, onMergeImport, onImportCustomEx, onSaveEntry, onDelet
                     <div style={{fontFamily:'monospace',fontSize:9,color:C.dimGray,marginBottom:4}}>
                       ⚙ {e.gear[exId].map(gid => {
                         const g = (gearInv||[]).find(x=>x.id===gid)
-                        return g ? `${g.brand} ${g.name}` : null
+                        return g ? RBTS_REPORTS.gearItemName(g) : null
                       }).filter(Boolean).join(' + ') || '(gear no longer in inventory)'}
                     </div>
                   )}
@@ -8711,10 +8711,48 @@ function GearTab({ gear, myBands, onSaveGear, onRemoveGear, onSetMyBands, onRest
   const toggle   = k => setOpen(o => ({ ...o, [k]: !o[k] }))
   const openBrand = k => setOpen(o => ({ ...o, [k]: true }))
 
-  // group equipment by brand
-  const gByBrand = {}
-  gear.forEach(it => { (gByBrand[it.brand] = gByBrand[it.brand] || []).push(it) })
+  // group equipment by brand. An item whose brand is a placeholder ("Unknown
+  // Brand") gets no brand group: it is listed by its own name, sorted in
+  // among the brand groups alphabetically (2026-12-15).
+  const gByBrand = {}, gLoose = []
+  gear.forEach(it => {
+    if (RBTS_REPORTS.gearBrandShown(it.brand)) (gByBrand[it.brand] = gByBrand[it.brand] || []).push(it)
+    else gLoose.push(it)
+  })
   const gBrands = Object.keys(gByBrand).sort()
+  /* One equipment row: inside a brand group, or on its own for an item with
+     a placeholder brand. */
+  const gearRow = it => (
+                        <div key={it.id} style={{display:'flex',flexDirection:'column',gap:4}}>
+                          <div style={{display:'flex',alignItems:'center',gap:8,
+                            padding:'6px 8px',background:C.bgWidget,borderRadius:4}}>
+                            <span title="Toggle owned / inbound"
+                              onClick={() => onSaveGear({...it, status: it.status==='owned'?'inbound':'owned'})}
+                              style={{width:10,height:10,borderRadius:'50%',background:SC[it.status]||C.dimGray,
+                                flexShrink:0,cursor:'pointer',border:'1px solid rgba(255,255,255,0.25)'}}/>
+                            <span style={{fontFamily:'monospace',fontSize:12,color:C.text,flex:1}}>
+                              {it.qty>1?it.qty+'× ':''}{it.name}
+                              {it.note?<span style={{color:C.dimGray,fontSize:10}}> ({it.note})</span>:null}
+                            </span>
+                            <span title="Equipment type — drives the in-workout GEAR picker's selection caps. Tap to change if the guess is wrong."
+                              onClick={() => {
+                                const i = GEAR_TYPES.indexOf(it.type||'other')
+                                onSaveGear({...it, type: GEAR_TYPES[(i+1)%GEAR_TYPES.length]})
+                              }}
+                              style={{...pill(C.dimGray),cursor:'pointer',userSelect:'none'}}>
+                              {GEAR_TYPE_LABELS[it.type||'other']}
+                            </span>
+                            {it.status==='inbound' && <span style={pill(C.amber)}>inbound</span>}
+                            <span onClick={() => onRemoveGear(it.id)}
+                              title="Remove item"
+                              style={{cursor:'pointer',color:C.red,fontWeight:700}}>✕</span>
+                          </div>
+                          <GearDims it={it} onChange={onSaveGear}/>
+                        </div>
+  )
+  const gEntries = gBrands.map(br => ({ br, k: br.toLowerCase() }))
+    .concat(gLoose.map(it => ({ it, k: RBTS_REPORTS.gearSortKey(it)[0] })))
+    .sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0)
 
   // group owned bands by brand
   const owned = BANDS.filter(b => myBands.indexOf(b.id) >= 0)
@@ -8767,7 +8805,7 @@ function GearTab({ gear, myBands, onSaveGear, onRemoveGear, onSetMyBands, onRest
      every install since the seed was emptied on 2026-08-21. */
   const gFormBrands = (() => {
     const out = gCatalog.map(g => g.brand)
-    gBrands.forEach(b => { if (out.indexOf(b) < 0) out.push(b) })
+    gear.forEach(it => { if (it.brand && out.indexOf(it.brand) < 0) out.push(it.brand) })
     return out.sort()
   })()
   const gCatalogNames = (() => {
@@ -8943,7 +8981,7 @@ function GearTab({ gear, myBands, onSaveGear, onRemoveGear, onSetMyBands, onRest
             <button style={{...btn(true,C.green),fontSize:11}} onClick={addGearItem}>ADD</button>
           </div>
         )}
-        {gBrands.length===0 ? (
+        {gEntries.length===0 ? (
           <div style={{display:'flex',flexDirection:'column',gap:10}}>
             <span style={{fontFamily:'monospace',fontSize:12,color:C.dimGray}}>
               No equipment yet. Use + ADD GEAR to start your inventory{onRestoreGear?', or load the full starter set below.':'.'}
@@ -8955,8 +8993,9 @@ function GearTab({ gear, myBands, onSaveGear, onRemoveGear, onSetMyBands, onRest
           </div>
         ) : (
           <div style={{display:'flex',flexDirection:'column',gap:6}}>
-            {gBrands.map(br => {
-              const key = 'gear:'+br; const list = gByBrand[br]
+            {gEntries.map(en => {
+              if (en.it) return gearRow(en.it)
+              const br = en.br; const key = 'gear:'+br; const list = gByBrand[br]
               const ownedN   = list.filter(i => i.status==='owned').length
               const inboundN = list.filter(i => i.status==='inbound').length
               return (
@@ -8968,34 +9007,7 @@ function GearTab({ gear, myBands, onSaveGear, onRemoveGear, onSetMyBands, onRest
                     </span>)}
                   {isOpen(key) && (
                     <div style={{display:'flex',flexDirection:'column',gap:4,padding:'8px 6px 2px 24px'}}>
-                      {list.map(it => (
-                        <div key={it.id} style={{display:'flex',flexDirection:'column',gap:4}}>
-                          <div style={{display:'flex',alignItems:'center',gap:8,
-                            padding:'6px 8px',background:C.bgWidget,borderRadius:4}}>
-                            <span title="Toggle owned / inbound"
-                              onClick={() => onSaveGear({...it, status: it.status==='owned'?'inbound':'owned'})}
-                              style={{width:10,height:10,borderRadius:'50%',background:SC[it.status]||C.dimGray,
-                                flexShrink:0,cursor:'pointer',border:'1px solid rgba(255,255,255,0.25)'}}/>
-                            <span style={{fontFamily:'monospace',fontSize:12,color:C.text,flex:1}}>
-                              {it.qty>1?it.qty+'× ':''}{it.name}
-                              {it.note?<span style={{color:C.dimGray,fontSize:10}}> ({it.note})</span>:null}
-                            </span>
-                            <span title="Equipment type — drives the in-workout GEAR picker's selection caps. Tap to change if the guess is wrong."
-                              onClick={() => {
-                                const i = GEAR_TYPES.indexOf(it.type||'other')
-                                onSaveGear({...it, type: GEAR_TYPES[(i+1)%GEAR_TYPES.length]})
-                              }}
-                              style={{...pill(C.dimGray),cursor:'pointer',userSelect:'none'}}>
-                              {GEAR_TYPE_LABELS[it.type||'other']}
-                            </span>
-                            {it.status==='inbound' && <span style={pill(C.amber)}>inbound</span>}
-                            <span onClick={() => onRemoveGear(it.id)}
-                              title="Remove item"
-                              style={{cursor:'pointer',color:C.red,fontWeight:700}}>✕</span>
-                          </div>
-                          <GearDims it={it} onChange={onSaveGear}/>
-                        </div>
-                      ))}
+                      {list.map(it => gearRow(it))}
                     </div>
                   )}
                 </div>
