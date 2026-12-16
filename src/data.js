@@ -35,7 +35,7 @@ export const EXERCISE_NAMES = {
   32:"Band-Resisted Pull-Up", 33:"Band Face Pull", 34:"Band Pull-Apart",
   35:"Overhead Band Pull-Apart", 36:"Y-T-W-L Raise", 37:"Band Romanian Deadlift",
   38:"Standing Back Extension", 39:"Band Reverse Fly", 40:"Band Shrug",
-  41:"Band Shrug with Hold", 42:"Superman with Band",
+  41:"Band Shrug with Hold", 42:"Superman Upper Body",
   43:"Standing Band Overhead Press", 44:"Single-Arm Overhead Press",
   45:"Arnold Press with Band", 46:"Push Press with Band", 47:"Band Front Raise",
   48:"Band Lateral Raise", 49:"Leaning Lateral Raise", 50:"Band Scaption Raise",
@@ -200,6 +200,11 @@ export const EXERCISE_NAMES = {
      ONE dumbbell held in both hands. Bilateral on the 70 Bicycle Crunch
      precedent: one continuous alternating set, not one side at a time. */
   280:"Dumbbell Alternating Toe Taps",
+  /* 281 added 2026-12-16 (Greg). 42 was renamed Superman Upper Body the same
+     day and keeps its clip; 281 is its lower-body partner. GLUTES / iso
+     (Greg, 2026-12-16: glute-focused; hip extension only, on the 126
+     Reverse Hyper ruling). Both legs at once: not unilateral. */
+  281:"Superman Lower Body",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -642,6 +647,7 @@ export const VIDEOS = {
   278:{url:"https://www.youtube.com/shorts/B3WKx-zaWg8"},
   279:{url:"https://www.youtube.com/shorts/G9XfQJPBJVI"},
   280:{url:"https://www.youtube.com/shorts/7YGcFqFMSk4"},
+  281:{url:"https://www.youtube.com/watch?v=6Ve6kuUEdpo"},   // "Banded Superman", SPARC Athens; no window, plays whole
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2108,6 +2114,7 @@ const EX_GROUP_OVERRIDE = { 216: GROUP_META.CHEST, 217: GROUP_META.QUADS,
   276: GROUP_META.FOREARMS,
   277: GROUP_META.CORE, 278: GROUP_META.CORE, 279: GROUP_META.CORE,
   280: GROUP_META.CORE,
+  281: GROUP_META.GLUTES,
 };
 const EX_CLASS_OVERRIDE = { 217: "comp",   // 216 (fly) defaults to iso
   218: "comp", 219: "iso", 220: "comp", 221: "comp", 222: "comp",
@@ -2152,7 +2159,8 @@ const EX_CLASS_OVERRIDE = { 217: "comp",   // 216 (fly) defaults to iso
   274: "iso",  275: "iso",
   276: "other",
   277: "iso",  278: "iso",  279: "iso",
-  280: "iso" };
+  280: "iso",
+  281: "iso" };
 
 export const exGroup = (id) => {
   id = Number(id);
