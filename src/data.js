@@ -1815,8 +1815,9 @@ export const PROGRAMS = [
       // 1 Front Pulldown, 2 Shoulder Press, 3 Back Fly, 4 Chest Fly,
       // 5 Hammer Curl, 6 Seated Dip (Triceps Emphasis), 7 Wrist Extension,
       // 8 Wrist Curl.
-      // 150 Assisted Band Dip (TRICEPS) here against 17 Banded Dip (CHEST) in P37 --
-      // Baye's two different names for the movement, and Greg's call.
+      // 150 Assisted Band Dip here against 17 Banded Dip in P37 -- Baye's two
+      // different names for the movement, and Greg's call. Both are CHEST
+      // since 2026-12-16 (150 via EX_GROUP_OVERRIDE).
       upperB: { primary: { backComp:225, shoulderComp:43 },
                 accessories: { backIso:39, chestIso:9, biIso:131, triComp:150, forearmIso:158, forearmIso2:157 } },
       // 1 Deadlift, 2 Leg Extension, 3 Calf Press, 4 Dorsiflexion,
@@ -2081,6 +2082,9 @@ const EX_GROUP_OVERRIDE = { 216: GROUP_META.CHEST, 217: GROUP_META.QUADS,
   37: GROUP_META.HAMSTRINGS,   // Band Romanian Deadlift
   38: GROUP_META.BACK,         // Standing Back Extension (was Band Good
                                // Morning / HAMSTRINGS until 2026-11-03)
+  150: GROUP_META.CHEST,       // Assisted Band Dip -- Greg, 2026-12-16
+                               // (was TRICEPS by ID range; matches 17
+                               // Banded Dip). Retroactive by design.
   172: GROUP_META.TIBIALIS,    // Tibialis Raise
   176: GROUP_META.TIBIALIS,  // Seated Tibialis Raise
   // Dumbbell lifts 249-279 (2026-11-17). REQUIRED: past 234 the range table
